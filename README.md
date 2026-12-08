@@ -5,8 +5,8 @@ Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime n
 
 > Status: engine under construction. Validated models, typed errors, day-count conventions,
 > calendars, coupon schedules, yield-to-price/accrued-interest, price-to-yield, risk,
-> market-data loaders, synthetic sample data and the CLI demo are in place; batch pricing,
-> golden fixtures and elasticity are added later.
+> market-data loaders, synthetic sample data, the CLI demo and golden-fixture parity are in
+> place; batch pricing and elasticity are added later.
 
 ## Quick start
 
@@ -45,6 +45,8 @@ scripts/          golden-fixture generator and benchmark harness
 - The Docker base image is pinned by tag and manifest digest.
 - Exact-path money calculations use `Decimal`; rounding happens only at output boundaries.
 - All sample data will be synthetic and fixed, with no wall-clock or network inputs.
+- Golden fixtures are generated with `scripts/gen_golden.py` using `scripts/requirements-golden.txt`
+  (`QuantLib==1.44`); QuantLib is not a runtime or Docker dependency.
 - The package is imported from `src/` via `PYTHONPATH`; it is not installed into site-packages
   during development, tests or the Docker run.
 
@@ -54,4 +56,4 @@ Build steps land as small, reviewable commits. The current commit adds validated
 domain models, typed errors, all seven day-count conventions, business-day calendars,
 coupon-schedule generation, yield-to-price/accrued-interest calculations, the
 Newton/bisection price-to-yield solver, analytic risk measures, market-data loaders, synthetic
-sample data and the end-to-end CLI demo.
+sample data, the end-to-end CLI demo and golden-fixture parity tests.
