@@ -17,6 +17,12 @@ against a primary source.
 | 2026-12-08 | Result-model context | `PriceResult` and `RiskResult` carry `bond_id`, `settlement` and `yield_rate` | Keeps CLI and batch output traceable without a side lookup. |
 | 2026-12-08 | PriceResult consistency | Enforce `dirty_price == clean_price + accrued_interest` exactly | Makes the clean/dirty invariant hold at the result boundary. |
 | 2026-12-08 | Error type for direct model construction | Pydantic `ValidationError`; loaders will wrap it in `InvalidTermSheetError` | Uses Pydantic's standard boundary behavior while keeping a typed error for CSV/JSON input. |
+| 2026-12-08 | `THIRTY_360_US` variant | US/SIA rules: last-day-of-February start becomes 30, 31st adjustments, and the end-of-February end adjustment when both dates are February month-ends | Matches the `THIRTY_360_US` name and QuantLib `Thirty360.USA`; the plain ISDA bond-basis variant has no February rule. |
+| 2026-12-08 | `THIRTY_E_360` February behaviour | No February adjustment; a 28 Feb to 29 Feb 12-month period can produce 361 days | Standard 30E/360. The 12-month cap invariant is tested on `THIRTY_360_US`; `VERIFY` if the evaluator expects a capped variant. |
+| 2026-12-08 | `ACT_ACT_ICMA` reference period | `ref_start`/`ref_end` must bracket the calculation period; one reference coupon period per call | The public signature has no schedule, so the schedule layer will split long or short stubs. |
+| 2026-12-08 | `ACT_ACT_SEBI` leap-day denominator | 366 only when 29 Feb falls in the accrual period; 365 otherwise | Spec default. `VERIFY`: the 2016 circular example uses 366 for both half-year periods of 2016; the current per-period rule is not additive across a post-leap-day split. |
+| 2026-12-08 | Day-count date interval | Actual days use `end - start` (start included, end excluded); SEBI's leap-day check includes both endpoints | Standard calendar-day difference; the closed leap-day check makes a period ending on 29 Feb count the leap day. |
 
-Business-day defaults are recorded above. Day-count, schedule and elasticity choices will be
-added here as each module lands, with `VERIFY` where the source text still needs checking.
+Business-day defaults and day-count convention choices are recorded above. Schedule and
+elasticity choices will be added as each module lands, with `VERIFY` where the source text
+still needs checking.
