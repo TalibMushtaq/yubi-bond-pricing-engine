@@ -12,11 +12,19 @@ from bondengine.errors import SettlementOutOfRangeError
 from bondengine.models import Bond, DayCount, PriceResult
 from bondengine.schedule import generate_schedule, previous_next_coupon
 
-__all__ = ["accrued_interest", "price_from_yield"]
+__all__ = [
+    "accrued_interest",
+    "cash_flow_ladder",
+    "compounding_frequency",
+    "dirty_price_and_derivative",
+    "dirty_price_and_derivative_from_ladder",
+    "price_from_yield",
+]
 
 _DECIMAL_PRECISION = 40
 _ZERO = Decimal("0")
 _ONE = Decimal("1")
+CashFlowLadder = tuple[tuple[Decimal, Decimal], ...]
 _SIMPLE_DAY_COUNTS = {
     DayCount.THIRTY_360_US: 360,
     DayCount.THIRTY_E_360: 360,
@@ -33,7 +41,7 @@ def _validate_settlement(bond: Bond, settlement: date) -> None:
         )
 
 
-def _compounding_frequency(bond: Bond, compounding: int | None) -> int:
+def compounding_frequency(bond: Bond, compounding: int | None) -> int:
     """Return the requested compounding, defaulting to coupon frequency."""
     if compounding is not None:
         if not isinstance(compounding, int) or isinstance(compounding, bool) or compounding <= 0:
@@ -58,18 +66,18 @@ def _decimal_power(base: Decimal, exponent: Decimal) -> Decimal:
     return (exponent * base.ln()).exp()
 
 
-def _dirty_price_and_derivative(
+def cash_flow_ladder(
     bond: Bond,
     settlement: date,
-    yield_rate: Decimal,
     compounding: int,
-) -> tuple[Decimal, Decimal]:
-    """Return dirty price and dP/dy under the street convention.
+) -> CashFlowLadder:
+    """Return (amount, exponent) pairs for all remaining cash flows.
 
-    P = sum(CF_i / base^e_i), with e_i = k_i * m / f and base = 1 + y/m.
-    dP/dy = -sum(CF_i * e_i / (m * base^(e_i + 1))).
+    The ladder is independent of yield, so callers can precompute it once and
+    repeatedly apply ``dirty_price_and_derivative_from_ladder`` while solving.
     """
-    base = _ONE + yield_rate / Decimal(compounding)
+    if compounding <= 0:
+        raise ValueError("compounding must be positive")
 
     if bond.frequency == 0:
         time_to_maturity = year_fraction(
@@ -78,16 +86,10 @@ def _dirty_price_and_derivative(
             bond.day_count,
             anchor=bond.issue_date,
         )
-        exponent = time_to_maturity * Decimal(compounding)
-        discount = _decimal_power(base, exponent)
-        dirty = bond.redemption / discount
-        derivative = -bond.redemption * exponent / (
-            Decimal(compounding) * _decimal_power(base, exponent + _ONE)
-        )
-        return dirty, derivative
+        return ((bond.redemption, time_to_maturity * Decimal(compounding)),)
 
     if settlement == bond.maturity_date:
-        return bond.redemption, _ZERO
+        return ((bond.redemption, _ZERO),)
 
     schedule = generate_schedule(bond, WeekendCalendar())
     previous, next_coupon = previous_next_coupon(bond, settlement)
@@ -97,21 +99,54 @@ def _dirty_price_and_derivative(
         raise ValueError("coupon period length must be positive")
 
     w = Decimal(stub_days) / Decimal(period_days)
-    dirty = _ZERO
-    derivative = _ZERO
     remaining = [flow for flow in schedule if flow.accrual_end > settlement]
     if not remaining:
         raise ValueError("no remaining cash flows")
 
-    for index, flow in enumerate(remaining):
-        exponent = (w + Decimal(index)) * Decimal(compounding) / Decimal(bond.frequency)
+    return tuple(
+        (
+            flow.amount,
+            (w + Decimal(index)) * Decimal(compounding) / Decimal(bond.frequency),
+        )
+        for index, flow in enumerate(remaining)
+    )
+
+
+def dirty_price_and_derivative_from_ladder(
+    ladder: CashFlowLadder,
+    yield_rate: Decimal,
+    compounding: int,
+) -> tuple[Decimal, Decimal]:
+    """Return dirty price and dP/dy for a precomputed cash-flow ladder.
+
+    P = sum(CF_i / base^e_i), with base = 1 + y/m.
+    dP/dy = -sum(CF_i * e_i / (m * base^(e_i + 1))).
+    """
+    if compounding <= 0:
+        raise ValueError("compounding must be positive")
+
+    base = _ONE + yield_rate / Decimal(compounding)
+    dirty = _ZERO
+    derivative = _ZERO
+    for amount, exponent in ladder:
         discount = _decimal_power(base, exponent)
-        dirty += flow.amount / discount
-        derivative -= flow.amount * exponent / (
+        dirty += amount / discount
+        derivative -= amount * exponent / (
             Decimal(compounding) * _decimal_power(base, exponent + _ONE)
         )
 
     return dirty, derivative
+
+
+def dirty_price_and_derivative(
+    bond: Bond,
+    settlement: date,
+    yield_rate: Decimal,
+    compounding: int,
+) -> tuple[Decimal, Decimal]:
+    """Return dirty price and dP/dy, building the cash-flow ladder once."""
+    ladder = cash_flow_ladder(bond, settlement, compounding)
+    return dirty_price_and_derivative_from_ladder(ladder, yield_rate, compounding)
 
 
 def _act_act_isda_money(bond: Bond, start: date, end: date) -> Decimal:
@@ -221,12 +256,12 @@ def price_from_yield(
         raise ValueError("yield must be greater than -1")
 
     _validate_settlement(bond, settlement)
-    m = _compounding_frequency(bond, compounding)
+    m = compounding_frequency(bond, compounding)
 
     with localcontext() as context:
         context.prec = _DECIMAL_PRECISION
         context.rounding = ROUND_HALF_EVEN
-        dirty, _ = _dirty_price_and_derivative(bond, settlement, y, m)
+        dirty, _ = dirty_price_and_derivative(bond, settlement, y, m)
         accrued = accrued_interest(bond, settlement)
         clean = dirty - accrued
         dirty = clean + accrued
