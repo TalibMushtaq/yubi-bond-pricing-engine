@@ -18,12 +18,15 @@ __all__ = [
     "compounding_frequency",
     "dirty_price_and_derivative",
     "dirty_price_and_derivative_from_ladder",
+    "dirty_price_derivatives_from_ladder",
     "price_from_yield",
+    "validate_settlement",
 ]
 
 _DECIMAL_PRECISION = 40
 _ZERO = Decimal("0")
 _ONE = Decimal("1")
+_TWO = Decimal("2")
 CashFlowLadder = tuple[tuple[Decimal, Decimal], ...]
 _SIMPLE_DAY_COUNTS = {
     DayCount.THIRTY_360_US: 360,
@@ -33,7 +36,7 @@ _SIMPLE_DAY_COUNTS = {
 }
 
 
-def _validate_settlement(bond: Bond, settlement: date) -> None:
+def validate_settlement(bond: Bond, settlement: date) -> None:
     """Reject settlement outside the bond's life."""
     if settlement < bond.issue_date or settlement > bond.maturity_date:
         raise SettlementOutOfRangeError(
@@ -112,6 +115,35 @@ def cash_flow_ladder(
     )
 
 
+def _evaluate_ladder(
+    ladder: CashFlowLadder,
+    yield_rate: Decimal,
+    compounding: int,
+    *,
+    include_second: bool,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Evaluate price, first derivative and optionally second derivative."""
+    if compounding <= 0:
+        raise ValueError("compounding must be positive")
+
+    base = _ONE + yield_rate / Decimal(compounding)
+    dirty = _ZERO
+    derivative = _ZERO
+    second_derivative = _ZERO
+    for amount, exponent in ladder:
+        discount = _decimal_power(base, exponent)
+        dirty += amount / discount
+        derivative -= amount * exponent / (
+            Decimal(compounding) * _decimal_power(base, exponent + _ONE)
+        )
+        if include_second:
+            second_derivative += amount * exponent * (exponent + _ONE) / (
+                Decimal(compounding) * Decimal(compounding) * _decimal_power(base, exponent + _TWO)
+            )
+
+    return dirty, derivative, second_derivative
+
+
 def dirty_price_and_derivative_from_ladder(
     ladder: CashFlowLadder,
     yield_rate: Decimal,
@@ -122,20 +154,30 @@ def dirty_price_and_derivative_from_ladder(
     P = sum(CF_i / base^e_i), with base = 1 + y/m.
     dP/dy = -sum(CF_i * e_i / (m * base^(e_i + 1))).
     """
-    if compounding <= 0:
-        raise ValueError("compounding must be positive")
-
-    base = _ONE + yield_rate / Decimal(compounding)
-    dirty = _ZERO
-    derivative = _ZERO
-    for amount, exponent in ladder:
-        discount = _decimal_power(base, exponent)
-        dirty += amount / discount
-        derivative -= amount * exponent / (
-            Decimal(compounding) * _decimal_power(base, exponent + _ONE)
-        )
-
+    dirty, derivative, _ = _evaluate_ladder(
+        ladder,
+        yield_rate,
+        compounding,
+        include_second=False,
+    )
     return dirty, derivative
+
+
+def dirty_price_derivatives_from_ladder(
+    ladder: CashFlowLadder,
+    yield_rate: Decimal,
+    compounding: int,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """Return dirty price, dP/dy and d2P/dy2 for a precomputed ladder.
+
+    d2P/dy2 = sum(CF_i * e_i(e_i + 1) / (m^2 * base^(e_i + 2))).
+    """
+    return _evaluate_ladder(
+        ladder,
+        yield_rate,
+        compounding,
+        include_second=True,
+    )
 
 
 def dirty_price_and_derivative(
@@ -223,7 +265,7 @@ def accrued_interest(bond: Bond, settlement: date) -> Decimal:
     For ACT/ACT ICMA the equivalent form is C * days_elapsed / days_in_period.
     Accrued interest is zero on a coupon date, at issue and at maturity.
     """
-    _validate_settlement(bond, settlement)
+    validate_settlement(bond, settlement)
     if bond.frequency == 0:
         return _ZERO
 
@@ -255,7 +297,7 @@ def price_from_yield(
     if y <= -1:
         raise ValueError("yield must be greater than -1")
 
-    _validate_settlement(bond, settlement)
+    validate_settlement(bond, settlement)
     m = compounding_frequency(bond, compounding)
 
     with localcontext() as context:
