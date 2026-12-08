@@ -58,6 +58,62 @@ def _decimal_power(base: Decimal, exponent: Decimal) -> Decimal:
     return (exponent * base.ln()).exp()
 
 
+def _dirty_price_and_derivative(
+    bond: Bond,
+    settlement: date,
+    yield_rate: Decimal,
+    compounding: int,
+) -> tuple[Decimal, Decimal]:
+    """Return dirty price and dP/dy under the street convention.
+
+    P = sum(CF_i / base^e_i), with e_i = k_i * m / f and base = 1 + y/m.
+    dP/dy = -sum(CF_i * e_i / (m * base^(e_i + 1))).
+    """
+    base = _ONE + yield_rate / Decimal(compounding)
+
+    if bond.frequency == 0:
+        time_to_maturity = year_fraction(
+            settlement,
+            bond.maturity_date,
+            bond.day_count,
+            anchor=bond.issue_date,
+        )
+        exponent = time_to_maturity * Decimal(compounding)
+        discount = _decimal_power(base, exponent)
+        dirty = bond.redemption / discount
+        derivative = -bond.redemption * exponent / (
+            Decimal(compounding) * _decimal_power(base, exponent + _ONE)
+        )
+        return dirty, derivative
+
+    if settlement == bond.maturity_date:
+        return bond.redemption, _ZERO
+
+    schedule = generate_schedule(bond, WeekendCalendar())
+    previous, next_coupon = previous_next_coupon(bond, settlement)
+    period_days = day_count_days(previous, next_coupon, bond.day_count)
+    stub_days = day_count_days(settlement, next_coupon, bond.day_count)
+    if period_days <= 0:
+        raise ValueError("coupon period length must be positive")
+
+    w = Decimal(stub_days) / Decimal(period_days)
+    dirty = _ZERO
+    derivative = _ZERO
+    remaining = [flow for flow in schedule if flow.accrual_end > settlement]
+    if not remaining:
+        raise ValueError("no remaining cash flows")
+
+    for index, flow in enumerate(remaining):
+        exponent = (w + Decimal(index)) * Decimal(compounding) / Decimal(bond.frequency)
+        discount = _decimal_power(base, exponent)
+        dirty += flow.amount / discount
+        derivative -= flow.amount * exponent / (
+            Decimal(compounding) * _decimal_power(base, exponent + _ONE)
+        )
+
+    return dirty, derivative
+
+
 def _act_act_isda_money(bond: Bond, start: date, end: date) -> Decimal:
     """Accrue money per calendar year, one division per segment."""
     total = _ZERO
@@ -146,31 +202,6 @@ def accrued_interest(bond: Bond, settlement: date) -> Decimal:
         return _accrued_interest(bond, previous, next_coupon, settlement)
 
 
-def _zero_coupon_price(
-    bond: Bond,
-    settlement: date,
-    yield_rate: Decimal,
-    compounding: int,
-) -> PriceResult:
-    """Return the zero-coupon closed form F / (1 + y/m)^(t*m)."""
-    time_to_maturity = year_fraction(
-        settlement,
-        bond.maturity_date,
-        bond.day_count,
-        anchor=bond.issue_date,
-    )
-    base = _ONE + yield_rate / Decimal(compounding)
-    dirty = bond.redemption / _decimal_power(base, time_to_maturity * Decimal(compounding))
-    return PriceResult(
-        bond_id=bond.bond_id,
-        settlement=settlement,
-        yield_rate=yield_rate,
-        clean_price=dirty,
-        dirty_price=dirty,
-        accrued_interest=_ZERO,
-    )
-
-
 def price_from_yield(
     bond: Bond,
     settlement: date,
@@ -182,7 +213,7 @@ def price_from_yield(
     Coupon bonds use the street convention:
     P_dirty = sum(CF_i / (1 + y/m)^(k_i * m/f)), where k_i = w + i and w is
     the remaining fraction of the current coupon period. Zero-coupon bonds
-    use P = F / (1 + y/m)^(t*m). No output rounding is applied here.
+    use P = redemption / (1 + y/m)^(t*m). No output rounding is applied here.
     """
     if not isinstance(y, Decimal):
         raise TypeError("yield must be a Decimal")
@@ -195,39 +226,7 @@ def price_from_yield(
     with localcontext() as context:
         context.prec = _DECIMAL_PRECISION
         context.rounding = ROUND_HALF_EVEN
-
-        if bond.frequency == 0:
-            return _zero_coupon_price(bond, settlement, y, m)
-
-        if settlement == bond.maturity_date:
-            # The final coupon belongs to the seller; only redemption remains.
-            return PriceResult(
-                bond_id=bond.bond_id,
-                settlement=settlement,
-                yield_rate=y,
-                clean_price=bond.redemption,
-                dirty_price=bond.redemption,
-                accrued_interest=_ZERO,
-            )
-
-        schedule = generate_schedule(bond, WeekendCalendar())
-        previous, next_coupon = previous_next_coupon(bond, settlement)
-        period_days = day_count_days(previous, next_coupon, bond.day_count)
-        stub_days = day_count_days(settlement, next_coupon, bond.day_count)
-        if period_days <= 0:
-            raise ValueError("coupon period length must be positive")
-
-        w = Decimal(stub_days) / Decimal(period_days)
-        base = _ONE + y / Decimal(m)
-        dirty = _ZERO
-        remaining = [flow for flow in schedule if flow.accrual_end > settlement]
-        if not remaining:
-            raise ValueError("no remaining cash flows")
-
-        for index, flow in enumerate(remaining):
-            exponent = (w + Decimal(index)) * Decimal(m) / Decimal(bond.frequency)
-            dirty += flow.amount / _decimal_power(base, exponent)
-
+        dirty, _ = _dirty_price_and_derivative(bond, settlement, y, m)
         accrued = accrued_interest(bond, settlement)
         clean = dirty - accrued
         dirty = clean + accrued

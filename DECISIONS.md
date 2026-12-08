@@ -29,6 +29,10 @@ against a primary source.
 | 2026-12-08 | Zero-coupon terminal value | Uses `redemption`, not `face` | Redemption is the actual cash flow at maturity. |
 | 2026-12-08 | Price output precision | `PriceResult` stores unrounded Decimal values; presentation rounds later | Preserves the clean/dirty identity and avoids mid-calculation rounding. |
 | 2026-12-08 | Accrued-interest money path | Simple conventions and ICMA use `face * rate * days / denominator`; ISDA and SEBI sum one-division money per year/coupon-year segment | Implements the one-division policy without multiplying a summed rounded year fraction. |
+| 2026-12-08 | Yield solver bracket and tolerances | Search yields in `[-0.99+1e-12, 5.0]`; stop at `|P-target| <= 1e-10` or `|delta y| <= 1e-14`; maximum 100 iterations | Spec defaults. |
+| 2026-12-08 | Yield solver seed | Current yield (`annual coupon / clean price`) for coupon bonds; coupon rate otherwise | Deterministic seed; bisection fallback handles Newton failure. |
+| 2026-12-08 | Settlement exactly on maturity in the yield solver | Raise `NoConvergenceError` because price is independent of yield | `VERIFY`: exact-maturity trade convention; consistent with pricing returning redemption. |
+| 2026-12-08 | Non-positive target dirty price | Raise `NoConvergenceError` | No positive dirty-price solution exists; matches the specified non-convergent-price edge case. |
 | 2026-12-08 | Day-count date interval | Actual days use `end - start` (start included, end excluded) | Standard calendar-day difference. |
 | 2026-12-08 | Calendar defaults | Saturday/Sunday weekends plus an optional explicit holiday set | Matches the specified `WeekendCalendar` and `ExplicitHolidayCalendar`; no Mumbai holiday list is bundled. |
 | 2026-12-08 | Coupon schedule anchor | Generate regular dates backward from maturity; an explicit `first_coupon_date` overrides the first coupon and creates the first stub | Guarantees the last flow is maturity and keeps regular dates aligned with the redemption date. |
