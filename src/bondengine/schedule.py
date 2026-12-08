@@ -87,11 +87,13 @@ def _icma_fraction(
     end: date,
     quasi_dates: list[date],
     frequency: int,
+    anchor: date,
 ) -> Decimal:
     """Sum ACT/ACT ICMA fractions across quasi-coupon periods.
 
     Each segment is measured against the quasi-coupon period that contains it;
-    a long first stub can therefore span more than one reference period.
+    a long first stub can therefore span more than one reference period. The
+    anchor is passed through for consistency but is ignored by ACT_ACT_ICMA.
     """
     split_dates = [start]
     split_dates.extend(value for value in quasi_dates if start < value < end)
@@ -112,6 +114,7 @@ def _icma_fraction(
                     ref_start=reference_start,
                     ref_end=reference_end,
                     freq=frequency,
+                    anchor=anchor,
                 )
                 break
         else:
@@ -128,8 +131,14 @@ def _coupon_fraction(
 ) -> Decimal:
     """Return the year fraction used to size one coupon payment."""
     if bond.day_count is DayCount.ACT_ACT_ICMA:
-        return _icma_fraction(start, end, quasi_dates, bond.frequency)
-    return year_fraction(start, end, bond.day_count, freq=bond.frequency)
+        return _icma_fraction(start, end, quasi_dates, bond.frequency, bond.issue_date)
+    return year_fraction(
+        start,
+        end,
+        bond.day_count,
+        freq=bond.frequency,
+        anchor=bond.issue_date,
+    )
 
 
 def _coupon_amount(

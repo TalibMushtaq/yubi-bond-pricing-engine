@@ -204,41 +204,41 @@ def test_act_act_icma_rejects_period_outside_reference() -> None:
 
 def test_act_act_sebi_normal_year() -> None:
     """Outside a leap day, ACT/ACT SEBI uses a 365-day denominator."""
+    anchor = date(2023, 1, 1)
     assert year_fraction(
-        date(2023, 1, 1), date(2023, 7, 1), DayCount.ACT_ACT_SEBI
+        date(2023, 1, 1), date(2023, 7, 1), DayCount.ACT_ACT_SEBI, anchor=anchor
     ) == expected_fraction(181, 365)
 
 
 def test_act_act_sebi_period_with_leap_day() -> None:
-    """An accrual period containing 29 February uses a 366-day denominator."""
+    """A coupon year containing 29 February uses a 366-day denominator."""
+    anchor = date(2024, 1, 1)
     assert year_fraction(
-        date(2024, 1, 1), date(2024, 7, 1), DayCount.ACT_ACT_SEBI
+        date(2024, 1, 1), date(2024, 7, 1), DayCount.ACT_ACT_SEBI, anchor=anchor
     ) == expected_fraction(182, 366)
 
 
 def test_act_act_sebi_period_ending_on_leap_day() -> None:
-    """The leap-day check includes the period end date."""
+    """The coupon-year denominator applies to a period ending on 29 February."""
+    anchor = date(2024, 1, 1)
     assert year_fraction(
-        date(2024, 2, 28), date(2024, 2, 29), DayCount.ACT_ACT_SEBI
+        date(2024, 2, 28), date(2024, 2, 29), DayCount.ACT_ACT_SEBI, anchor=anchor
     ) == expected_fraction(1, 366)
 
 
-def test_act_act_sebi_current_rule_is_per_accrual_period() -> None:
-    """Document the spec-default rule and the SEBI circular discrepancy.
-
-    The 2016 circular's example uses 366 for both half-year periods of 2016.
-    This implementation uses 366 only in the half that contains 29 February;
-    the broader rule is a VERIFY item in DECISIONS.md.
-    """
+def test_act_act_sebi_2016_circular_example() -> None:
+    """Both half-year periods of the 2016 example use 366 as denominator."""
+    anchor = date(2016, 1, 1)
     first_half = year_fraction(
-        date(2016, 1, 1), date(2016, 7, 1), DayCount.ACT_ACT_SEBI
+        date(2016, 1, 1), date(2016, 7, 1), DayCount.ACT_ACT_SEBI, anchor=anchor
     )
     second_half = year_fraction(
-        date(2016, 7, 1), date(2017, 1, 1), DayCount.ACT_ACT_SEBI
+        date(2016, 7, 1), date(2017, 1, 1), DayCount.ACT_ACT_SEBI, anchor=anchor
     )
 
     assert first_half == expected_fraction(182, 366)
-    assert second_half == expected_fraction(184, 365)
+    assert second_half == expected_fraction(184, 366)
+    assert first_half + second_half == Decimal("1")
 
 
 def test_public_api_accepts_documented_keyword_names() -> None:
@@ -254,9 +254,10 @@ def test_public_api_accepts_documented_keyword_names() -> None:
 def test_same_date_has_zero_days_and_zero_fraction(convention: DayCount) -> None:
     """The identity year_fraction(d, d) == 0 holds for every convention."""
     value = date(2024, 2, 29)
+    kwargs = {"anchor": value} if convention is DayCount.ACT_ACT_SEBI else {}
 
     assert day_count_days(value, value, convention) == 0
-    assert year_fraction(value, value, convention) == Decimal("0")
+    assert year_fraction(value, value, convention, **kwargs) == Decimal("0")
 
 
 @pytest.mark.parametrize("convention", list(DayCount))

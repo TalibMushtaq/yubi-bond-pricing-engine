@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from calendar import isleap
+from calendar import isleap, monthrange
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 
@@ -112,25 +112,49 @@ def _act_act_icma_fraction(
     return Decimal((end - start).days) / (Decimal(reference_days) * Decimal(freq))
 
 
-def _contains_february_29(start: date, end: date) -> bool:
-    """Return True if 29 February lies in the closed interval [start, end]."""
-    for year in range(start.year, end.year + 1):
-        if isleap(year):
-            leap_day = date(year, 2, 29)
-            if start <= leap_day <= end:
-                return True
-    return False
+def _anniversary(anchor: date, k: int) -> date:
+    """Return anchor + k years, always from the original anchor.
 
-
-def _act_act_sebi_fraction(start: date, end: date) -> Decimal:
-    """Return ACT/ACT SEBI: actual days over 365, or 366 with a leap day.
-
-    This follows the project default: the denominator is 366 when 29 February
-    falls in the accrual period, and 365 otherwise. The 2016 SEBI circular's
-    broader "whole one-year period" wording is flagged as VERIFY in DECISIONS.md.
+    The day is clamped to the last day of the target month so a 29 February
+    anchor becomes 28 February in non-leap years without drift.
     """
-    denominator = 366 if _contains_february_29(start, end) else 365
-    return Decimal((end - start).days) / Decimal(denominator)
+    year = anchor.year + k
+    day = min(anchor.day, monthrange(year, anchor.month)[1])
+    return date(year, anchor.month, day)
+
+
+def _act_act_sebi_fraction(start: date, end: date, anchor: date | None) -> Decimal:
+    """Return ACT/ACT SEBI using coupon-year denominators anchored at issue.
+
+    A coupon year is the one-year period between consecutive issue
+    anniversaries. Every coupon period inside that year uses the year's actual
+    length as its denominator, so all half-yearly, quarterly or monthly periods
+    in a leap coupon year use 366. A period spanning multiple coupon years is
+    split at the anniversary boundaries and the Decimal segments are summed.
+    """
+    if anchor is None:
+        raise UnsupportedConventionError("ACT_ACT_SEBI requires the issue date as anchor")
+    if start < anchor:
+        raise UnsupportedConventionError("ACT_ACT_SEBI period starts before the issue date")
+
+    k = start.year - anchor.year
+    while _anniversary(anchor, k) > start:
+        k -= 1
+    while _anniversary(anchor, k + 1) <= start:
+        k += 1
+
+    total = Decimal("0")
+    cursor = start
+    while cursor < end:
+        year_start = _anniversary(anchor, k)
+        year_end = _anniversary(anchor, k + 1)
+        segment_end = min(end, year_end)
+        denominator = (year_end - year_start).days
+        total += Decimal((segment_end - cursor).days) / Decimal(denominator)
+        cursor = segment_end
+        k += 1
+
+    return total
 
 
 def day_count_days(d1: date, d2: date, dc: DayCount | str) -> int:
@@ -166,17 +190,21 @@ def year_fraction(
     ref_start: date | None = None,
     ref_end: date | None = None,
     freq: int | None = None,
+    anchor: date | None = None,
 ) -> Decimal:
     """Return the year fraction from d1 to d2 under a day-count convention.
 
     The result is a Decimal computed at 40 digits of precision. For
     ACT_ACT_ICMA, ``ref_start``, ``ref_end`` and ``freq`` describe the
-    reference coupon period; for other conventions they are ignored.
+    reference coupon period. For ACT_ACT_SEBI, ``anchor`` is the issue date
+    that defines the coupon-year boundaries; it is ignored by other
+    conventions.
     """
     _require_ordered(d1, d2)
     convention = _coerce_convention(dc)
 
-    if d1 == d2:
+    # SEBI needs the helper to validate the anchor even for a zero-length period.
+    if d1 == d2 and convention is not DayCount.ACT_ACT_SEBI:
         return Decimal("0")
 
     with localcontext() as context:
@@ -196,6 +224,6 @@ def year_fraction(
         if convention is DayCount.ACT_ACT_ICMA:
             return _act_act_icma_fraction(d1, d2, ref_start, ref_end, freq)
         if convention is DayCount.ACT_ACT_SEBI:
-            return _act_act_sebi_fraction(d1, d2)
+            return _act_act_sebi_fraction(d1, d2, anchor)
 
         raise UnsupportedConventionError(f"unsupported day-count convention: {convention!r}")

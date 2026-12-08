@@ -312,6 +312,21 @@ def test_previous_next_coupon_for_short_first_stub() -> None:
     )
 
 
+def test_schedule_passes_issue_date_as_sebi_anchor() -> None:
+    """Both 2016 half-year coupons use the 366-day coupon year."""
+    bond = make_bond(
+        day_count=DayCount.ACT_ACT_SEBI,
+        issue_date=date(2016, 1, 1),
+        maturity_date=date(2017, 1, 1),
+    )
+    schedule = generate_schedule(bond, WeekendCalendar())
+
+    assert accrual_ends(schedule) == [date(2016, 7, 1), date(2017, 1, 1)]
+    assert schedule[0].coupon == expected_coupon(182, 366)
+    assert schedule[1].coupon == expected_coupon(184, 366)
+    assert sum(flow.coupon for flow in schedule) == Decimal("8")
+
+
 def test_icma_regular_schedule_uses_half_year_coupons() -> None:
     """Regular ICMA periods contribute one coupon period each."""
     bond = make_bond(
