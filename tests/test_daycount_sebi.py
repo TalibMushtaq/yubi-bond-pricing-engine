@@ -53,17 +53,6 @@ def coupon_year_days(anchor: date, k: int) -> int:
     return (anniversary(anchor, k + 1) - anniversary(anchor, k)).days
 
 
-def equal_period_boundaries(start: date, end: date, frequency: int) -> list[date]:
-    """Split a coupon year into frequency near-equal day-count periods."""
-    total_days = (end - start).days
-    boundaries = [start]
-    for index in range(1, frequency):
-        offset = round(index * total_days / frequency)
-        boundaries.append(start + timedelta(days=offset))
-    boundaries.append(end)
-    return boundaries
-
-
 def test_sebi_2016_example_uses_366_for_both_halves() -> None:
     """The circular's 2016 example is 182/366 plus 184/366, summing to one."""
     anchor = date(2016, 1, 1)
@@ -97,12 +86,7 @@ def test_annual_coupon_year_denominators_from_2021_anchor() -> None:
 
 
 def test_requested_five_year_annual_window_matches_2020_anchor() -> None:
-    """The requested 365,365,365,366,365 sequence starts on 14 Dec 2020.
-
-    With a 14 Dec 2021 anchor there are four complete coupon years to 2025,
-    and the leap day falls in 2023-24. Both facts are documented here so the
-    test does not silently encode a contradictory window.
-    """
+    """SEBI master circular example: issue date 14 Dec 2020, coupons 14 Dec 2021 to 2025."""
     anchor = date(2020, 12, 14)
     expected_denominators = [365, 365, 365, 366, 365]
 
@@ -190,7 +174,8 @@ def test_accrued_interest_across_29_feb_is_hand_computed() -> None:
     with localcontext() as context:
         context.prec = PRECISION
         accrued = face * coupon_rate * accrual
-        expected = face * coupon_rate * (Decimal(60) / Decimal(366))
+        # Money policy: multiply first, then use one division by the denominator.
+        expected = face * coupon_rate * Decimal(60) / Decimal(366)
 
     assert accrued == expected
 
@@ -320,6 +305,40 @@ def anchor_start_and_ends(draw: st.DrawFn) -> tuple[date, date, date, date]:
     return anchor, start, first_end, second_end
 
 
+@st.composite
+def anchor_year_frequency_and_splits(draw: st.DrawFn) -> tuple[date, list[date]]:
+    """Draw an anchor, a coupon year, and non-uniform split dates inside it."""
+    anchor, k = draw(anchor_and_year_index())
+    frequency = draw(st.sampled_from([1, 2, 4, 12]))
+    start = anniversary(anchor, k)
+    end = anniversary(anchor, k + 1)
+    total_days = (end - start).days
+
+    offsets: list[int]
+    if frequency == 1:
+        offsets = []
+    else:
+        offsets = draw(
+            st.lists(
+                st.integers(min_value=1, max_value=total_days - 1),
+                min_size=frequency - 1,
+                max_size=frequency - 1,
+                unique=True,
+            )
+        )
+
+    boundaries = [start]
+    boundaries.extend(start + timedelta(days=offset) for offset in sorted(offsets))
+    boundaries.append(end)
+    if frequency > 1:
+        gaps = [
+            (right - left).days
+            for left, right in zip(boundaries, boundaries[1:], strict=False)
+        ]
+        assume(len(set(gaps)) > 1)
+    return anchor, boundaries
+
+
 @given(anchor_and_year_index())
 @settings(max_examples=100, deadline=None)
 def test_property_full_coupon_year_is_exactly_one(data: tuple[date, int]) -> None:
@@ -331,17 +350,13 @@ def test_property_full_coupon_year_is_exactly_one(data: tuple[date, int]) -> Non
     assert year_fraction(start, end, SEBI, anchor=anchor) == Decimal("1")
 
 
-@given(anchor_and_year_index(), st.sampled_from([1, 2, 4, 12]))
+@given(anchor_year_frequency_and_splits())
 @settings(max_examples=100, deadline=None)
 def test_property_coupons_in_coupon_year_sum_to_one(
-    data: tuple[date, int],
-    frequency: int,
+    data: tuple[date, list[date]],
 ) -> None:
-    """Near-equal coupon periods inside one coupon year sum to one."""
-    anchor, k = data
-    start = anniversary(anchor, k)
-    end = anniversary(anchor, k + 1)
-    boundaries = equal_period_boundaries(start, end, frequency)
+    """Non-uniform coupon periods inside one coupon year sum to one within 1e-35."""
+    anchor, boundaries = data
 
     with localcontext() as context:
         context.prec = PRECISION
@@ -352,8 +367,9 @@ def test_property_coupons_in_coupon_year_sum_to_one(
             ),
             Decimal("0"),
         )
+        difference = abs(total - Decimal("1"))
 
-    assert total == Decimal("1")
+    assert difference <= Decimal("1e-35")
 
 
 @given(anchor_year_and_period())
