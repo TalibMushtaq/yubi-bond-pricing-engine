@@ -22,7 +22,14 @@ against a primary source.
 | 2026-12-08 | `ACT_ACT_ICMA` reference period | `ref_start`/`ref_end` must bracket the calculation period; one reference coupon period per call | The public signature has no schedule, so the schedule layer will split long or short stubs. |
 | 2026-12-08 | `ACT_ACT_SEBI` leap-day denominator | 366 only when 29 Feb falls in the accrual period; 365 otherwise | Spec default. `VERIFY`: the 2016 circular example uses 366 for both half-year periods of 2016; the current per-period rule is not additive across a post-leap-day split. |
 | 2026-12-08 | Day-count date interval | Actual days use `end - start` (start included, end excluded); SEBI's leap-day check includes both endpoints | Standard calendar-day difference; the closed leap-day check makes a period ending on 29 Feb count the leap day. |
+| 2026-12-08 | Calendar defaults | Saturday/Sunday weekends plus an optional explicit holiday set | Matches the specified `WeekendCalendar` and `ExplicitHolidayCalendar`; no Mumbai holiday list is bundled. |
+| 2026-12-08 | Coupon schedule anchor | Generate regular dates backward from maturity; an explicit `first_coupon_date` overrides the first coupon and creates the first stub | Guarantees the last flow is maturity and keeps regular dates aligned with the redemption date. |
+| 2026-12-08 | End-of-month schedules | Generated regular dates use `relativedelta(..., day=31)` when `end_of_month` is set; an explicit first coupon date is used as supplied | Produces 28/29 February and 30/31 month-ends without silently rewriting term-sheet input. |
+| 2026-12-08 | Coupon amount calculation | `face * coupon_rate * year_fraction(accrual_start, accrual_end)`; stubs are prorated and no intermediate rounding is applied | Keeps cash-flow conservation and computes amounts on the unadjusted schedule. |
+| 2026-12-08 | Payment-date adjustment | Accrual dates stay unadjusted; coupons use `coupon_bdc`, the final flow uses `maturity_bdc` | Payment adjustment must never change the coupon amount. |
+| 2026-12-08 | `previous_next_coupon` boundary cases | Before the first coupon, previous is the issue date; on a coupon date it returns that date and the next coupon; at maturity it returns maturity twice | Gives zero accrued interest on a coupon date and a usable boundary for the first accrual period. |
+| 2026-12-08 | ACT/ACT ICMA schedule support | Quasi-coupon dates are generated from maturity, including one date on or before issue; long first stubs are split across reference periods | Keeps ICMA coupon amounts correct for regular, short and long first coupons. |
 
-Business-day defaults and day-count convention choices are recorded above. Schedule and
-elasticity choices will be added as each module lands, with `VERIFY` where the source text
-still needs checking.
+Business-day defaults and day-count convention choices are recorded above. Pricing and risk
+choices will be added as each module lands, with `VERIFY` where the source text still needs
+checking.
