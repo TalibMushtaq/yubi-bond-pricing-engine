@@ -1,0 +1,59 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+build/
+dist/
+
+# Node / UI build output
+node_modules/
+.next/
+
+# Generated artifacts
+bench_results.json
+*.log
+*.tmp
+*.bak
+*.orig
+*.swp
+
+# Editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Agent rules and plan files (defence in depth; also in .git/info/exclude)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.cursor/
+.claude/
+.agent/
+.aider*
+.windsurf*
+.continue/
+.github/copilot-instructions.md
+YUBI_*.md
+
+# Notes, scratch files and transcripts
+notes*
+scratch*
+todo*
+plan*
+prompt*
+transcripts/

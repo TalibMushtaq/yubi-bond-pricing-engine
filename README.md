@@ -1,0 +1,52 @@
+# Yubi Bond Pricing Engine
+
+Deterministic, high-precision bond pricing engine for the Yubi Engineering Campus Challenge,
+Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime network calls.
+
+> Status: skeleton. Domain modules are placeholders; pricing, schedules, risk, batch pricing,
+> golden fixtures and sample data are added in later commits.
+
+## Quick start
+
+Docker is the reproducible path and the one used for verification:
+
+```bash
+make test   # build the test image and run pytest
+make run    # build the runtime image and run the demo
+```
+
+Local development requires Python 3.12 and the pinned dev dependencies:
+
+```bash
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements-dev.lock
+make test-local
+make run-local
+```
+
+`make bench` and `make bench-full` are wired to the benchmark harness; the harness itself is
+added later.
+
+## Layout
+
+```text
+src/bondengine/   engine modules and CLI
+tests/            unit, invariant, golden-parity and edge-case tests
+data/             synthetic term sheets, quotes and demand observations
+scripts/          golden-fixture generator and benchmark harness
+```
+
+## Reproducibility
+
+- Runtime and development dependencies are fully pinned with `==`.
+- The Docker base image is pinned by tag and manifest digest.
+- Exact-path money calculations use `Decimal`; rounding happens only at output boundaries.
+- All sample data will be synthetic and fixed, with no wall-clock or network inputs.
+- The package is imported from `src/` via `PYTHONPATH`; it is not installed into site-packages
+  during development, tests or the Docker run.
+
+## Status
+
+Build steps land as small, reviewable commits. The current commit only establishes the
+skeleton: configuration, pinned dependencies, Docker targets, package stubs and a smoke test.
