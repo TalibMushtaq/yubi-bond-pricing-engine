@@ -4,8 +4,9 @@ Deterministic, high-precision bond pricing engine for the Yubi Engineering Campu
 Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime network calls.
 
 > Status: engine under construction. Validated models, typed errors, day-count conventions,
-> calendars, coupon schedules, yield-to-price/accrued-interest, price-to-yield and risk
-> calculations are in place; batch pricing, golden fixtures and sample data are added later.
+> calendars, coupon schedules, yield-to-price/accrued-interest, price-to-yield, risk,
+> market-data loaders, synthetic sample data and the CLI demo are in place; batch pricing,
+> golden fixtures and elasticity are added later.
 
 ## Quick start
 
@@ -52,4 +53,5 @@ scripts/          golden-fixture generator and benchmark harness
 Build steps land as small, reviewable commits. The current commit adds validated, immutable
 domain models, typed errors, all seven day-count conventions, business-day calendars,
 coupon-schedule generation, yield-to-price/accrued-interest calculations, the
-Newton/bisection price-to-yield solver and analytic risk measures.
+Newton/bisection price-to-yield solver, analytic risk measures, market-data loaders, synthetic
+sample data and the end-to-end CLI demo.

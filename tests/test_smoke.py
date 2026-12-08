@@ -1,4 +1,4 @@
-"""Skeleton smoke tests: the package imports and the CLI boots."""
+"""Package smoke tests: every module imports and the CLI runs the demo."""
 
 from __future__ import annotations
 
@@ -30,8 +30,11 @@ def test_module_imports(module_name: str) -> None:
 
 
 def test_cli_demo_boots(capsys: pytest.CaptureFixture[str]) -> None:
-    """The Docker entry point must run and report the skeleton state."""
+    """The Docker entry point runs the sample demo and passes its checks."""
     from bondengine.cli import main
 
     assert main(["demo"]) == 0
-    assert "skeleton" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Yubi Bond Pricing Demo" in output
+    assert "PASS" in output
+    assert "FAIL" not in output
