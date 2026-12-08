@@ -3,8 +3,9 @@
 Deterministic, high-precision bond pricing engine for the Yubi Engineering Campus Challenge,
 Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime network calls.
 
-> Status: skeleton. Domain modules are placeholders; pricing, schedules, risk, batch pricing,
-> golden fixtures and sample data are added in later commits.
+> Status: engine under construction. Validated models and typed errors are in place; day counts,
+> schedules, pricing, risk, batch pricing, golden fixtures and sample data are added in later
+> commits.
 
 ## Quick start
 
@@ -48,5 +49,5 @@ scripts/          golden-fixture generator and benchmark harness
 
 ## Status
 
-Build steps land as small, reviewable commits. The current commit only establishes the
-skeleton: configuration, pinned dependencies, Docker targets, package stubs and a smoke test.
+Build steps land as small, reviewable commits. The current commit adds validated, immutable
+domain models and typed errors on top of the initial skeleton.
