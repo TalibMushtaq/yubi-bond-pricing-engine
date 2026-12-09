@@ -2,13 +2,20 @@
 
 import {
   compareDecimalText,
+  compareDecStr,
   decimalToPercent,
   guardCell,
 } from "./format";
 import type { BatchRow, BatchRowResult, BondWire } from "./schemas";
 import type { FormState } from "./urlState";
 
-export type PortfolioFilter = "all" | "valid" | "errors" | "discount" | "premium";
+export type PortfolioFilter =
+  | "all"
+  | "valid"
+  | "errors"
+  | "discount"
+  | "premium"
+  | "high-risk";
 
 export type SortKey =
   | "index"
@@ -172,6 +179,13 @@ export function filterRows(
     }
     if (filter === "errors") {
       return !row.ok;
+    }
+    if (filter === "high-risk") {
+      return (
+        row.result !== null &&
+        row.result.modified_duration !== null &&
+        compareDecStr(row.result.modified_duration, "7.0") >= 0
+      );
     }
     return rowPriceClass(row) === filter;
   });

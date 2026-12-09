@@ -116,6 +116,32 @@ describe("PortfolioTable", () => {
     expect(screen.queryByText("DISC")).not.toBeInTheDocument();
   });
 
+  it("filters high-risk durations at 7.0 years", async () => {
+    const user = userEvent.setup();
+    renderTable([
+      makeRow(1, { bond_id: "DUR-690", modified_duration: "6.9" }),
+      makeRow(2, { bond_id: "DUR-700", modified_duration: "7.0" }),
+      makeRow(3, { bond_id: "DUR-NONE", modified_duration: null }),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "High Risk" }));
+
+    expect(screen.getByText("DUR-700")).toBeInTheDocument();
+    expect(screen.queryByText("DUR-690")).not.toBeInTheDocument();
+    expect(screen.queryByText("DUR-NONE")).not.toBeInTheDocument();
+  });
+
+  it("shows a semantic tier pill beside modified duration", () => {
+    renderTable([
+      makeRow(1, { bond_id: "HIGH-DUR", modified_duration: "8.0" }),
+      makeRow(2, { bond_id: "LOW-DUR", modified_duration: "2.0" }),
+    ]);
+
+    const high = screen.getByText("HIGH");
+    expect(high).toHaveAttribute("title", expect.stringContaining("7.5"));
+    expect(screen.getByText("LOW")).toBeInTheDocument();
+  });
+
   it("searches bond id and day count", async () => {
     const user = userEvent.setup();
     renderTable([

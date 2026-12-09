@@ -13,6 +13,14 @@
   --accent-soft: #0f2922;
   --warning: #f59e0b;
   --danger: #ef4444;
+  --risk-low: #34d399;
+  --risk-low-soft: #17302e;
+  --risk-mod: #fbbf24;
+  --risk-mod-soft: #332e1d;
+  --risk-elevated: #fb923c;
+  --risk-elevated-soft: #332720;
+  --risk-high: #f87171;
+  --risk-high-soft: #322328;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius: 10px;
@@ -31,6 +39,14 @@
   --accent-soft: #e6f4f1;
   --warning: #d97706;
   --danger: #dc2626;
+  --risk-low: #047857;
+  --risk-low-soft: #e7f2ee;
+  --risk-mod: #92400e;
+  --risk-mod-soft: #f4ece7;
+  --risk-elevated: #9a3412;
+  --risk-elevated-soft: #f5ebe7;
+  --risk-high: #b91c1c;
+  --risk-high-soft: #f8e8e8;
   color-scheme: light;
 }
 
@@ -721,6 +737,11 @@ button:disabled {
 
 /* ---------- Risk strip ---------- */
 
+.risk-strip-wrap {
+  display: grid;
+  gap: 8px;
+}
+
 .risk-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -728,10 +749,41 @@ button:disabled {
 }
 
 .risk-item {
+  --risk-color: var(--muted);
+  --risk-soft: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  padding: 11px 13px;
+  padding: 11px 13px 12px;
+}
+
+.risk-item.risk-emerald {
+  --risk-color: var(--risk-low);
+  --risk-soft: var(--risk-low-soft);
+}
+
+.risk-item.risk-amber {
+  --risk-color: var(--risk-mod);
+  --risk-soft: var(--risk-mod-soft);
+}
+
+.risk-item.risk-orange {
+  --risk-color: var(--risk-elevated);
+  --risk-soft: var(--risk-elevated-soft);
+}
+
+.risk-item.risk-red {
+  --risk-color: var(--risk-high);
+  --risk-soft: var(--risk-high-soft);
+}
+
+.risk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .risk-label {
@@ -741,17 +793,151 @@ button:disabled {
   color: var(--muted);
 }
 
+.risk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.risk-pill.risk-emerald {
+  color: var(--risk-low);
+  background: var(--risk-low-soft);
+  border-color: color-mix(in srgb, var(--risk-low) 40%, transparent);
+}
+
+.risk-pill.risk-amber {
+  color: var(--risk-mod);
+  background: var(--risk-mod-soft);
+  border-color: color-mix(in srgb, var(--risk-mod) 40%, transparent);
+}
+
+.risk-pill.risk-orange {
+  color: var(--risk-elevated);
+  background: var(--risk-elevated-soft);
+  border-color: color-mix(in srgb, var(--risk-elevated) 40%, transparent);
+}
+
+.risk-pill.risk-red {
+  color: var(--risk-high);
+  background: var(--risk-high-soft);
+  border-color: color-mix(in srgb, var(--risk-high) 40%, transparent);
+}
+
+.risk-pill.risk-neutral {
+  color: var(--muted);
+  background: var(--surface-elevated);
+  border-color: var(--hairline);
+}
+
+.risk-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .risk-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 16px;
   margin-top: 3px;
+  margin-bottom: 12px;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .risk-unit {
   font-size: 10px;
   color: var(--muted);
+}
+
+.risk-bar {
+  position: relative;
+  height: 3px;
+  margin-top: auto;
+}
+
+.risk-bar-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--risk-low),
+    var(--risk-mod),
+    var(--risk-elevated),
+    var(--risk-high)
+  );
+  opacity: 0.3;
+}
+
+.risk-item.risk-reversed .risk-bar-track {
+  background: linear-gradient(
+    90deg,
+    var(--risk-high),
+    var(--risk-elevated),
+    var(--risk-mod),
+    var(--risk-low)
+  );
+}
+
+.risk-item.risk-neutral .risk-bar-track {
+  background: var(--hairline);
+  opacity: 1;
+}
+
+.risk-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 2px;
+  background: var(--risk-color);
+  transition:
+    width 200ms ease,
+    background-color 200ms ease;
+}
+
+.risk-item.risk-neutral .risk-bar-fill {
+  opacity: 0.5;
+}
+
+.risk-bar-marker {
+  position: absolute;
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--risk-color);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 2px var(--surface);
+  transition:
+    left 200ms ease,
+    background-color 200ms ease;
+}
+
+.risk-legend {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.risk-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.numeric .risk-cell {
+  justify-content: flex-end;
 }
 
 /* ---------- Curve ---------- */
@@ -1256,6 +1442,8 @@ select,
   .panel,
   .kpi,
   .risk-item,
+  .risk-bar-fill,
+  .risk-bar-marker,
   .banner {
     transition: none;
   }

@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import type { z } from "zod";
 
 import { decimalToPercent, percentToDecimal } from "./format";
-import { batchSchema, curveSchema, engineErrorSchema } from "./schemas";
-import type { Batch, BondWire, Curve, ErrorDetail } from "./schemas";
+import { batchSchema, curveSchema, engineErrorSchema, riskSchema } from "./schemas";
+import type { Batch, BondWire, Curve, ErrorDetail, Risk } from "./schemas";
 import type { FormState } from "./urlState";
 
 export type EngineState<T> = {
@@ -254,6 +254,19 @@ export function postCurve(
   yieldDecimal: string,
 ): Promise<Curve> {
   return postEngine("curve", curveSchema, {
+    bond,
+    settlement,
+    yield: yieldDecimal,
+  });
+}
+
+/** Fetch risk measures for an arbitrary bond at one yield. */
+export function postRisk(
+  bond: BondWire,
+  settlement: string,
+  yieldDecimal: string,
+): Promise<Risk> {
+  return postEngine("risk", riskSchema, {
     bond,
     settlement,
     yield: yieldDecimal,

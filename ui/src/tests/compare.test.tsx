@@ -63,15 +63,39 @@ function curvePayload(id: string) {
   };
 }
 
+const RISK_BY_ID: Record<string, { mod: string; elasticity: string }> = {
+  A: { mod: "6.0000", elasticity: "-0.20" },
+  B: { mod: "2.0000", elasticity: "-0.90" },
+  C: { mod: "3.5000", elasticity: "-0.50" },
+};
+
+function riskPayload(id: string) {
+  const values = RISK_BY_ID[id] ?? { mod: "3.5000", elasticity: "-0.50" };
+  return {
+    bond_id: id,
+    settlement: "2025-06-16",
+    yield: "0.075",
+    macaulay_duration: "4.0",
+    modified_duration: values.mod,
+    convexity: "14.0",
+    dv01: "0.03",
+    yield_elasticity: values.elasticity,
+    day_count_used: "ACT_365F",
+  };
+}
+
 function stubCurves() {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init: RequestInit) => {
+    vi.fn(async (url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as { bond: BondWire };
+      const payload = url.endsWith("/risk")
+        ? riskPayload(body.bond.bond_id)
+        : curvePayload(body.bond.bond_id);
       return {
         ok: true,
         status: 200,
-        json: async () => curvePayload(body.bond.bond_id),
+        json: async () => payload,
       };
     }),
   );
@@ -108,7 +132,7 @@ describe("ComparePanel", () => {
 
     expect(screen.getByText("Compare 3 bonds")).toBeInTheDocument();
 
-    const yieldRow = screen.getByRole("row", { name: /^Yield/ });
+    const yieldRow = screen.getByRole("row", { name: /^Yield \d/ });
     const yieldCells = within(yieldRow).getAllByRole("cell");
     expect(yieldCells[1]).toHaveClass("best");
     expect(yieldCells[0]).not.toHaveClass("best");
@@ -135,6 +159,22 @@ describe("ComparePanel", () => {
     expect(cells[0]).toHaveClass("best");
     expect(cells[1]).toHaveClass("best");
     expect(cells[2]).not.toHaveClass("best");
+  });
+
+  it("marks modified duration and elasticity with tier pills", async () => {
+    stubCurves();
+    render(
+      <ComparePanel selection={SELECTION} onRemove={() => {}} onClose={() => {}} />,
+    );
+
+    await waitFor(() => {
+      const elasticity = screen.getByRole("row", { name: /^Yield elasticity/ });
+      expect(within(elasticity).getAllByText("HIGH").length).toBeGreaterThan(0);
+    });
+
+    const duration = screen.getByRole("row", { name: /^Modified duration/ });
+    expect(within(duration).getAllByText("ELEVATED").length).toBeGreaterThan(0);
+    expect(within(duration).getAllByText("LOW").length).toBeGreaterThan(0);
   });
 
   it("toggles a series from the legend", async () => {

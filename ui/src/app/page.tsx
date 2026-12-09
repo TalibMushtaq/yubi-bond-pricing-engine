@@ -313,7 +313,7 @@ export default function Page() {
                   }
                   pending={pricerPending}
                 />
-                <RiskStrip risk={riskState.data} />
+                <RiskStrip risk={riskState.data} face={form.face} />
                 {curveState.data !== null ? (
                   <div className="panel curve-panel">
                     <Curve

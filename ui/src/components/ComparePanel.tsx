@@ -2,14 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-import { postCurve, toEngineError } from "@/lib/api";
+import { postCurve, postRisk, toEngineError } from "@/lib/api";
 import { compareDecimalText, decimalToPercent, formatFixed } from "@/lib/format";
 import type { SelectedBond } from "@/lib/portfolio";
-import type { Curve } from "@/lib/schemas";
+import type { Curve, Risk } from "@/lib/schemas";
+
+import { modifiedDurationCue, yieldElasticityCue } from "@/lib/riskCues";
+import type { RiskCue } from "@/lib/riskCues";
 
 import { CompareCurves } from "./CompareCurves";
 import type { CurveSeries } from "./CompareCurves";
 import type { CurveReference } from "./Curve";
+import { RiskPill } from "./RiskPill";
 
 const SERIES_COLORS = ["#10B981", "#60A5FA", "#F59E0B", "#A78BFA", "#F472B6"];
 
@@ -18,6 +22,7 @@ type MatrixRow = {
   values: (string | null)[];
   format: (value: string) => string;
   extreme?: "min" | "max" | "both";
+  cue?: (value: string) => RiskCue;
 };
 
 function extremes(
@@ -68,6 +73,7 @@ export function ComparePanel({
   onClose,
 }: ComparePanelProps) {
   const [curves, setCurves] = useState<Record<string, Curve>>({});
+  const [risks, setRisks] = useState<Record<string, Risk>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,13 +83,21 @@ export function ComparePanel({
     setError(null);
     Promise.all(
       selection.map(async (item) => {
-        const curve = await postCurve(item.bond, item.settlement, item.yield);
-        return [item.key, curve] as const;
+        const [curve, risk] = await Promise.all([
+          postCurve(item.bond, item.settlement, item.yield),
+          postRisk(item.bond, item.settlement, item.yield),
+        ]);
+        return [item.key, { curve, risk }] as const;
       }),
     )
       .then((entries) => {
         if (active) {
-          setCurves(Object.fromEntries(entries));
+          setCurves(
+            Object.fromEntries(entries.map(([key, value]) => [key, value.curve])),
+          );
+          setRisks(
+            Object.fromEntries(entries.map(([key, value]) => [key, value.risk])),
+          );
         }
       })
       .catch((caught: unknown) => {
@@ -100,6 +114,8 @@ export function ComparePanel({
       active = false;
     };
   }, [selection]);
+
+  const riskOf = (item: SelectedBond) => risks[item.key] ?? null;
 
   const rows: MatrixRow[] = [
     {
@@ -146,9 +162,12 @@ export function ComparePanel({
     },
     {
       label: "Modified duration",
-      values: selection.map((item) => item.risk.modified_duration),
+      values: selection.map(
+        (item) => riskOf(item)?.modified_duration ?? item.risk.modified_duration,
+      ),
       format: fixed4,
       extreme: "both",
+      cue: modifiedDurationCue,
     },
     {
       label: "Convexity",
@@ -157,8 +176,14 @@ export function ComparePanel({
     },
     {
       label: "DV01",
-      values: selection.map((item) => item.risk.dv01),
+      values: selection.map((item) => riskOf(item)?.dv01 ?? item.risk.dv01),
       format: fixed4,
+    },
+    {
+      label: "Yield elasticity",
+      values: selection.map((item) => riskOf(item)?.yield_elasticity ?? null),
+      format: fixed4,
+      cue: yieldElasticityCue,
     },
   ];
 
@@ -249,7 +274,14 @@ export function ComparePanel({
                             value !== null && marked.has(value) ? " best" : ""
                           }`}
                         >
-                          {value === null ? "—" : row.format(value)}
+                          {value === null ? (
+                            "—"
+                          ) : (
+                            <span className="risk-cell">
+                              {row.format(value)}
+                              {row.cue ? <RiskPill cue={row.cue(value)} dot /> : null}
+                            </span>
+                          )}
                         </td>
                       ))}
                     </tr>

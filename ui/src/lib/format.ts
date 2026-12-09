@@ -136,6 +136,9 @@ export function compareDecimalText(left: string, right: string): number {
   return a.negative ? -magnitude : magnitude;
 }
 
+/** Alias used by the risk cues; same exact, Number-free comparison. */
+export const compareDecStr = compareDecimalText;
+
 /** Classify a clean price against the bond's own face value. */
 export function priceClass(
   clean: string,

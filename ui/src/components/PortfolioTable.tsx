@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { decimalToPercent, formatFixed } from "@/lib/format";
+import { modifiedDurationCue } from "@/lib/riskCues";
 import {
   PAGE_SIZE,
   filterRows,
@@ -13,12 +14,15 @@ import {
 import type { PortfolioFilter, SortDirection, SortKey } from "@/lib/portfolio";
 import type { BatchRow } from "@/lib/schemas";
 
+import { RiskPill } from "./RiskPill";
+
 const FILTERS: { value: PortfolioFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "valid", label: "Valid" },
   { value: "errors", label: "Errors" },
   { value: "discount", label: "Discount" },
   { value: "premium", label: "Premium" },
+  { value: "high-risk", label: "High Risk" },
 ];
 
 function downloadCsv(rows: BatchRow[]) {
@@ -208,9 +212,17 @@ export function PortfolioTable({
                     {result === null ? "—" : formatFixed(result.accrued_interest, 4)}
                   </td>
                   <td className="numeric mono">
-                    {result === null || result.modified_duration === null
-                      ? "—"
-                      : formatFixed(result.modified_duration, 4)}
+                    {result === null || result.modified_duration === null ? (
+                      "—"
+                    ) : (
+                      <span className="risk-cell">
+                        {formatFixed(result.modified_duration, 4)}
+                        <RiskPill
+                          cue={modifiedDurationCue(result.modified_duration)}
+                          dot
+                        />
+                      </span>
+                    )}
                   </td>
                   <td className="numeric mono">
                     {result === null || result.dv01 === null
