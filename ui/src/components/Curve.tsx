@@ -9,13 +9,17 @@ const WIDTH = 760;
 const HEIGHT = 340;
 const PAD = { top: 24, right: 26, bottom: 42, left: 66 };
 const KEY_STEP = 0.0001;
-const PAR = 100;
 
 type Point = { y: number; p: number };
+
+export type CurveReference = { value: string; label: string };
+
+const DEFAULT_REFERENCE: CurveReference = { value: "100", label: "Par 100" };
 
 type Props = {
   curve: CurveData;
   large?: boolean;
+  reference?: CurveReference;
   onCommit: (yieldDecimal: string) => void;
 };
 
@@ -50,7 +54,12 @@ function interpolate(points: Point[], target: number): number {
  * converted to floats only for pixel projection and drag previews; a committed
  * value always goes back through the API as an exact decimal string.
  */
-export function Curve({ curve, large = false, onCommit }: Props) {
+export function Curve({
+  curve,
+  large = false,
+  reference = DEFAULT_REFERENCE,
+  onCommit,
+}: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [preview, setPreview] = useState<Point | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
@@ -63,8 +72,9 @@ export function Curve({ curve, large = false, onCommit }: Props) {
   const minY = points[0].y;
   const maxY = points[points.length - 1].y;
   const prices = points.map((point) => point.p);
-  const minP = Math.min(...prices, PAR);
-  const maxP = Math.max(...prices, PAR);
+  const referenceValue = Number(reference.value);
+  const minP = Math.min(...prices, referenceValue);
+  const maxP = Math.max(...prices, referenceValue);
   const spanP = maxP - minP || 1;
 
   const x = (value: number) =>
@@ -211,17 +221,17 @@ export function Curve({ curve, large = false, onCommit }: Props) {
         <line
           x1={PAD.left}
           x2={WIDTH - PAD.right}
-          y1={y(PAR)}
-          y2={y(PAR)}
+          y1={y(referenceValue)}
+          y2={y(referenceValue)}
           className="curve-par-line"
         />
         <text
           x={WIDTH - PAD.right}
-          y={y(PAR) - 6}
+          y={y(referenceValue) - 6}
           className="curve-par-label"
           textAnchor="end"
         >
-          Par 100
+          {reference.label}
         </text>
 
         <line

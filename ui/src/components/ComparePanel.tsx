@@ -9,6 +9,7 @@ import type { Curve } from "@/lib/schemas";
 
 import { CompareCurves } from "./CompareCurves";
 import type { CurveSeries } from "./CompareCurves";
+import type { CurveReference } from "./Curve";
 
 const SERIES_COLORS = ["#10B981", "#60A5FA", "#F59E0B", "#A78BFA", "#F472B6"];
 
@@ -170,6 +171,19 @@ export function ComparePanel({
     }))
     .filter((item) => item.points.length > 0);
 
+  const reference: CurveReference | null = (() => {
+    if (selection.length === 0) {
+      return null;
+    }
+    const first = selection[0].bond;
+    if (!selection.every((item) => item.bond.redemption === first.redemption)) {
+      return null;
+    }
+    return first.redemption === first.face
+      ? { value: first.face, label: `Par ${first.face}` }
+      : { value: first.redemption, label: `Redemption ${first.redemption}` };
+  })();
+
   return (
     <section className="compare">
       <div className="compare-head">
@@ -250,7 +264,7 @@ export function ComparePanel({
             {loading && series.length === 0 ? (
               <p className="empty">Loading curves…</p>
             ) : (
-              <CompareCurves series={series} />
+              <CompareCurves series={series} reference={reference} />
             )}
           </div>
         </>

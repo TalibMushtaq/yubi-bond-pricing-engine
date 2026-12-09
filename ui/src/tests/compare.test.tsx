@@ -120,6 +120,7 @@ describe("ComparePanel", () => {
     await waitFor(() =>
       expect(document.querySelectorAll("path.curve-line")).toHaveLength(3),
     );
+    expect(screen.getByText("Par 100")).toBeInTheDocument();
   });
 
   it("marks the shortest and longest duration", () => {

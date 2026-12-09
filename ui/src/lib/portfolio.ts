@@ -131,6 +131,7 @@ export function rowToFormPatch(row: BatchRow): Partial<FormState> | null {
     endOfMonth: result.end_of_month,
     firstCouponDate: result.first_coupon_date ?? "",
     redemption: result.redemption,
+    redemptionPinned: result.redemption !== result.face,
     compounding: "",
     mode: "price",
   };

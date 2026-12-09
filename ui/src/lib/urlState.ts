@@ -20,6 +20,7 @@ export type FormState = {
   endOfMonth: boolean;
   firstCouponDate: string;
   redemption: string;
+  redemptionPinned: boolean;
   compounding: string;
 };
 
@@ -40,6 +41,7 @@ export const defaultForm: FormState = {
   endOfMonth: false,
   firstCouponDate: "",
   redemption: "100",
+  redemptionPinned: false,
   compounding: "",
 };
 
@@ -73,6 +75,7 @@ export function encodeState(state: FormState): string {
     params.set(key, state[key]);
   }
   params.set("endOfMonth", state.endOfMonth ? "1" : "0");
+  params.set("redemptionPinned", state.redemptionPinned ? "1" : "0");
   return params.toString();
 }
 
@@ -90,6 +93,10 @@ export function decodeState(query: string): FormState {
   const endOfMonth = params.get("endOfMonth");
   if (endOfMonth !== null) {
     state.endOfMonth = endOfMonth === "1" || endOfMonth === "true";
+  }
+  const pinned = params.get("redemptionPinned");
+  if (pinned !== null) {
+    state.redemptionPinned = pinned === "1" || pinned === "true";
   }
   return state;
 }

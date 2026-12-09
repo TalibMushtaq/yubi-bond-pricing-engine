@@ -57,6 +57,18 @@ describe("Curve", () => {
     expect(readout).toContain("7.11%");
   });
 
+  it("labels the reference line from the bond", () => {
+    render(
+      <Curve
+        curve={BASE}
+        reference={{ value: "1000", label: "Par 1000" }}
+        onCommit={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("Par 1000")).toBeInTheDocument();
+  });
+
   it("exposes slider semantics", () => {
     render(<Harness />);
     const handle = screen.getByRole("slider");

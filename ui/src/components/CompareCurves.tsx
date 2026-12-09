@@ -3,10 +3,12 @@
 import type { PointerEvent } from "react";
 import { useMemo, useRef, useState } from "react";
 
+import type { CurveReference } from "./Curve";
+
 const WIDTH = 900;
 const HEIGHT = 380;
 const PAD = { top: 24, right: 26, bottom: 42, left: 66 };
-const PAR = 100;
+const DEFAULT_REFERENCE: CurveReference = { value: "100", label: "Par 100" };
 
 export type CurveSeries = {
   key: string;
@@ -42,7 +44,13 @@ function interpolate(points: Point[], target: number): number {
 }
 
 /** Overlaid price-yield curves on one shared scale with a toggling legend. */
-export function CompareCurves({ series }: { series: CurveSeries[] }) {
+export function CompareCurves({
+  series,
+  reference = DEFAULT_REFERENCE,
+}: {
+  series: CurveSeries[];
+  reference?: CurveReference | null;
+}) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [hoverYield, setHoverYield] = useState<number | null>(null);
@@ -66,12 +74,16 @@ export function CompareCurves({ series }: { series: CurveSeries[] }) {
     return <p className="empty">Select bonds to compare their curves.</p>;
   }
 
-  const allPrices = scaleSet.flatMap((item) => item.parsed.map((point) => point.p));
+  const referenceValue = reference === null ? null : Number(reference.value);
+  const allPrices = [
+    ...scaleSet.flatMap((item) => item.parsed.map((point) => point.p)),
+    ...(referenceValue === null ? [] : [referenceValue]),
+  ];
   const allYields = scaleSet.flatMap((item) => item.parsed.map((point) => point.y));
   const minY = Math.min(...allYields);
   const maxY = Math.max(...allYields);
-  const minP = Math.min(...allPrices, PAR);
-  const maxP = Math.max(...allPrices, PAR);
+  const minP = Math.min(...allPrices);
+  const maxP = Math.max(...allPrices);
   const spanP = maxP - minP || 1;
 
   const x = (value: number) =>
@@ -172,21 +184,25 @@ export function CompareCurves({ series }: { series: CurveSeries[] }) {
           </g>
         ))}
 
-        <line
-          x1={PAD.left}
-          x2={WIDTH - PAD.right}
-          y1={y(PAR)}
-          y2={y(PAR)}
-          className="curve-par-line"
-        />
-        <text
-          x={WIDTH - PAD.right}
-          y={y(PAR) - 6}
-          className="curve-par-label"
-          textAnchor="end"
-        >
-          Par 100
-        </text>
+        {referenceValue !== null && reference !== null ? (
+          <>
+            <line
+              x1={PAD.left}
+              x2={WIDTH - PAD.right}
+              y1={y(referenceValue)}
+              y2={y(referenceValue)}
+              className="curve-par-line"
+            />
+            <text
+              x={WIDTH - PAD.right}
+              y={y(referenceValue) - 6}
+              className="curve-par-label"
+              textAnchor="end"
+            >
+              {reference.label}
+            </text>
+          </>
+        ) : null}
 
         {visible.map((item) => (
           <path

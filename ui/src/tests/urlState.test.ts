@@ -12,6 +12,7 @@ describe("url state", () => {
       endOfMonth: true,
       firstCouponDate: "2021-01-15",
       compounding: "4",
+      redemptionPinned: true,
     };
 
     expect(decodeState(encodeState(state))).toEqual(state);

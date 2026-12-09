@@ -34,6 +34,31 @@ describe("TermSheetForm", () => {
     expect(screen.getByLabelText("Redemption")).toBeInTheDocument();
   });
 
+  it("keeps redemption synced to face until it is overridden", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const face = screen.getByLabelText("Face value");
+    const redemption = screen.getByLabelText("Redemption");
+
+    await user.clear(face);
+    await user.type(face, "1000");
+
+    expect(redemption).toHaveValue("1000");
+    expect(
+      screen.queryByText(/Redemption differs from face/),
+    ).not.toBeInTheDocument();
+
+    await user.clear(redemption);
+    await user.type(redemption, "100");
+
+    expect(screen.getByText(/Redemption differs from face/)).toBeInTheDocument();
+
+    await user.clear(face);
+    await user.type(face, "2000");
+
+    expect(redemption).toHaveValue("100");
+  });
+
   it("fills the form from a preset", async () => {
     const user = userEvent.setup();
     render(<Harness />);

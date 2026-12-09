@@ -324,13 +324,22 @@ button:disabled {
   gap: 4px;
 }
 
-.preset-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.preset-block {
+  display: grid;
+  gap: 7px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--hairline);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.preset-grid .pill {
+  text-align: center;
+  padding: 5px 8px;
 }
 
 .preset-label {
@@ -368,7 +377,7 @@ button:disabled {
   border-top: 1px solid var(--hairline);
 }
 
-.preset-row + .form-section {
+.preset-block + .form-section {
   border-top: 0;
   margin-top: 4px;
 }
@@ -583,6 +592,16 @@ button:disabled {
   color: var(--muted);
 }
 
+.form-warning {
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 /* ---------- KPI strip ---------- */
 
 .kpi-strip {
@@ -617,8 +636,10 @@ button:disabled {
 
 .kpi-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  row-gap: 4px;
   margin-top: 6px;
   min-height: 18px;
 }

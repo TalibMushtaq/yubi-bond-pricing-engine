@@ -170,6 +170,14 @@ export default function Page() {
     riskState.pending ||
     curveState.pending;
 
+  const redemptionMatchesFace = form.redemption.trim() === form.face.trim();
+  const curveReference = {
+    value: redemptionMatchesFace ? form.face : form.redemption,
+    label: redemptionMatchesFace
+      ? `Par ${form.face}`
+      : `Redemption ${form.redemption}`,
+  };
+
   const selectedKeys = useMemo(
     () => new Set(selection.map((item) => item.key)),
     [selection],
@@ -310,6 +318,7 @@ export default function Page() {
                   <div className="panel curve-panel">
                     <Curve
                       curve={curveState.data}
+                      reference={curveReference}
                       onCommit={(yieldDecimal) =>
                         onChange({
                           yieldPercent: decimalToPercent(yieldDecimal),

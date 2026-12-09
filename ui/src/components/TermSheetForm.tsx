@@ -80,18 +80,20 @@ export function TermSheetForm({
 
   return (
     <form className="term-sheet" onSubmit={(event) => event.preventDefault()}>
-      <div className="preset-row">
+      <div className="preset-block">
         <span className="preset-label">Presets</span>
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.name}
-            type="button"
-            className="pill"
-            onClick={() => onChange(preset.patch)}
-          >
-            {preset.name}
-          </button>
-        ))}
+        <div className="preset-grid">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              className="pill"
+              onClick={() => onChange(preset.patch)}
+            >
+              {preset.name}
+            </button>
+          ))}
+        </div>
       </div>
 
       <section className="form-section">
@@ -107,17 +109,33 @@ export function TermSheetForm({
             id="face"
             label="Face value"
             value={form.face}
-            onChange={(face) => onChange({ face })}
+            onChange={(face) =>
+              onChange({
+                face,
+                ...(form.redemptionPinned ? {} : { redemption: face }),
+              })
+            }
             inputMode="decimal"
           />
           <Field
             id="redemption"
             label="Redemption"
             value={form.redemption}
-            onChange={(redemption) => onChange({ redemption })}
+            onChange={(redemption) =>
+              onChange({
+                redemption,
+                redemptionPinned: redemption.trim() !== form.face.trim(),
+              })
+            }
             inputMode="decimal"
           />
         </div>
+        {form.redemption.trim() !== form.face.trim() ? (
+          <p className="form-warning" role="status">
+            Redemption differs from face. Coupons are paid on face, so this clean
+            price is not per 100 face.
+          </p>
+        ) : null}
         {isZeroCoupon ? null : (
           <Field
             id="couponPercent"
