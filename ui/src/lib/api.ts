@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { z } from "zod";
+
+import { decimalToPercent, percentToDecimal } from "./format";
+import { engineErrorSchema } from "./schemas";
+import type { ErrorDetail } from "./schemas";
+import type { FormState } from "./urlState";
+
+export type EngineState<T> = {
+  data: T | null;
+  error: ErrorDetail | null;
+  pending: boolean;
+};
+
+export class EngineRequestError extends Error {
+  readonly detail: ErrorDetail;
+
+  constructor(detail: ErrorDetail) {
+    super(detail.message);
+    this.name = "EngineRequestError";
+    this.detail = detail;
+  }
+}
+
+const OFFLINE: ErrorDetail = {
+  code: "offline",
+  message: "Can't reach the pricing engine. Retry",
+  field: null,
+};
+
+/** Turn any thrown value into the canonical error shape the banner renders. */
+export function toEngineError(error: unknown): ErrorDetail {
+  if (error instanceof EngineRequestError) {
+    return error.detail;
+  }
+  return OFFLINE;
+}
+
+async function request<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  init: RequestInit,
+): Promise<T> {
+  const response = await fetch(`/api/engine/${path}`, init);
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = engineErrorSchema.safeParse(payload);
+    throw new EngineRequestError(
+      parsed.success ? parsed.data.error : OFFLINE,
+    );
+  }
+  return schema.parse(payload);
+}
+
+export function postEngine<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  return request(path, schema, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export function getEngine<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return request(path, schema, { signal });
+}
+
+type UseEngineOptions<T> = {
+  path: string;
+  schema: z.ZodType<T>;
+  body: unknown | null;
+  enabled?: boolean;
+  debounceMs?: number;
+  nonce?: number;
+};
+
+/**
+ * Fetch an engine endpoint, keeping the last good result when a newer request
+ * fails so the workbench never blanks a figure.
+ */
+export function useEngine<T>({
+  path,
+  schema,
+  body,
+  enabled = true,
+  debounceMs = 300,
+  nonce = 0,
+}: UseEngineOptions<T>): EngineState<T> {
+  const [state, setState] = useState<EngineState<T>>({
+    data: null,
+    error: null,
+    pending: false,
+  });
+  const key = body === null ? null : JSON.stringify(body);
+
+  useEffect(() => {
+    if (!enabled || key === null) {
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setState((previous) => ({ ...previous, pending: true }));
+
+    const timer = setTimeout(() => {
+      postEngine(path, schema, JSON.parse(key), controller.signal)
+        .then((data) => {
+          if (active) {
+            setState({ data, error: null, pending: false });
+          }
+        })
+        .catch((error: unknown) => {
+          if (!active || (error instanceof DOMException && error.name === "AbortError")) {
+            return;
+          }
+          setState((previous) => ({
+            ...previous,
+            error: toEngineError(error),
+            pending: false,
+          }));
+        });
+    }, debounceMs);
+
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [path, schema, key, enabled, debounceMs, nonce]);
+
+  return state;
+}
+
+/** Build the wire bond object from the sentence form. */
+export function bondFromForm(form: FormState): Record<string, unknown> {
+  const bond: Record<string, unknown> = {
+    bond_id: "PAR-WORKBENCH",
+    face: form.face,
+    coupon_rate: percentToDecimal(form.couponPercent || "0"),
+    frequency: Number(form.frequency),
+    issue_date: form.issueDate,
+    maturity_date: form.maturityDate,
+    day_count: form.dayCount,
+    coupon_bdc: form.couponBdc,
+    maturity_bdc: form.maturityBdc,
+    end_of_month: form.endOfMonth,
+    redemption: form.redemption,
+  };
+  if (form.firstCouponDate.trim() !== "") {
+    bond.first_coupon_date = form.firstCouponDate;
+  }
+  return bond;
+}
+
+function compounding(form: FormState): number | undefined {
+  return form.compounding.trim() === "" ? undefined : Number(form.compounding);
+}
+
+export function priceBody(form: FormState): Record<string, unknown> {
+  return {
+    bond: bondFromForm(form),
+    settlement: form.settlement,
+    yield: percentToDecimal(form.yieldPercent),
+    compounding: compounding(form),
+  };
+}
+
+export function yieldBody(form: FormState): Record<string, unknown> {
+  return {
+    bond: bondFromForm(form),
+    settlement: form.settlement,
+    clean_price: form.cleanPrice,
+    compounding: compounding(form),
+  };
+}
+
+export function riskBody(form: FormState): Record<string, unknown> {
+  return {
+    bond: bondFromForm(form),
+    settlement: form.settlement,
+    yield: percentToDecimal(form.yieldPercent),
+  };
+}
+
+export function scheduleBody(form: FormState): Record<string, unknown> {
+  return { bond: bondFromForm(form), settlement: form.settlement };
+}
+
+export function curveBody(form: FormState): Record<string, unknown> {
+  return {
+    bond: bondFromForm(form),
+    settlement: form.settlement,
+    yield: percentToDecimal(form.yieldPercent),
+    compounding: compounding(form),
+  };
+}
+
+export { decimalToPercent };
