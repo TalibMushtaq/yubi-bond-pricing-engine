@@ -22,10 +22,10 @@ schedules to guarantee maturity as the final cash flow; a clearly labeled second
 model rather than pretending demand elasticity is bond risk.
 
 3. User Interface Design
-`par` is a Next.js workbench over a FastAPI adapter and an MCP stdio server, both on one
-stateless service layer. Price, yield, risk, schedule and batch modes share one sentence
-form; decimals travel as strings and every figure comes from the engine. The CLI demo and
-`batch` remain the scripted path.
+`par` is a dense fixed-income terminal: a Pricer with live price, risk and an interactive
+curve; a Schedule tab; and a Portfolio & Compare workspace that prices a 5,000-row CSV,
+filters and sorts it, and overlays 2–5 bonds' curves. Decimals stay strings end to end; the
+FastAPI and MCP adapters share one service layer.
 
 4. System Architecture & Technical Approach
 `market_data -> validated Bond/Quote models -> calendar/day-count -> schedule ->
@@ -40,7 +40,7 @@ derivatives. Batch uses chunked process pools and index-based reassembly; the op
 fast path is clearly labeled.
 
 5. Invariants, Concurrency & Edge Conditions
-472 Python tests and 26 UI tests cover yield/price round trips within 1e-10, monotonic
+489 Python tests and 49 UI tests cover yield/price round trips within 1e-10, monotonic
 prices, par identity, zero-coupon closed form, clean/dirty identity and accrued bounds,
 convexity/tangent behavior, duration/DV01 bump checks, cash-flow conservation and schedule
 ordering. Service, HTTP and MCP tests compare every transport with direct engine calls. Batch results are identical across worker counts and chunk sizes, preserving
