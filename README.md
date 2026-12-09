@@ -97,6 +97,21 @@ yield and discount/par/premium counts against face.
 Prices are per 100 face, rates are decimal fractions, dates are `YYYY-MM-DD`, and every number
 is returned verbatim as text.
 
+For any stdio MCP client, point it at the launcher. It pins the venv interpreter and
+`PYTHONPATH`, so there is no per-client environment setup:
+
+```json
+{
+  "mcpServers": {
+    "bondengine": {
+      "command": "/absolute/path/to/yubi-bond-pricing-engine/scripts/mcp.sh"
+    }
+  }
+}
+```
+
+Client-specific shapes follow; replace `/absolute/path/...` with this repository.
+
 Local Python registration (absolute path to this repository):
 
 ```json
