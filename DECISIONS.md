@@ -47,6 +47,10 @@ against a primary source.
 | 2026-12-09 | Golden parity tolerance | `1e-8` for QuantLib-cashflow cases; `1e-18` for hand cases | QuantLib cash-flow amounts are floats; hand references are exact Decimal. |
 | 2026-12-09 | QuantLib own-price cross-check | Not used as the golden value; the fixture applies the spec pricing formula to QuantLib cash flows | QuantLib's own clean price uses a different EOM discounting path for some conventions; its cash flows and day counts remain independent references. |
 | 2026-12-09 | Golden regeneration dependency | `scripts/requirements-golden.txt` pins `QuantLib==1.44`; it is not a runtime or Docker dependency | Golden generation is a one-off validation step. |
+| 2026-12-09 | Hypothesis test settings | `max_examples=30`, `derandomize=True`, `deadline=None` | Keeps property tests reproducible and bounded in runtime. |
+| 2026-12-09 | Par-identity property scope | Use regular 30E/360 bonds with day-15 coupon dates | Isolates the coupon-equals-yield identity from day-of-month clamping artifacts. |
+| 2026-12-09 | Risk property tolerances | Duration vs 1 bp uses `5e-5`; DV01 vs +1 bp uses 1% relative | Finite-difference truncation and convexity scale with maturity. |
+| 2026-12-09 | Batch determinism/order | Deferred to the batch step; batch is not implemented yet | Keeps step 10 focused on price/risk invariants and explicit edge cases. |
 | 2026-12-08 | Day-count date interval | Actual days use `end - start` (start included, end excluded) | Standard calendar-day difference. |
 | 2026-12-08 | Calendar defaults | Saturday/Sunday weekends plus an optional explicit holiday set | Matches the specified `WeekendCalendar` and `ExplicitHolidayCalendar`; no Mumbai holiday list is bundled. |
 | 2026-12-08 | Coupon schedule anchor | Generate regular dates backward from maturity; an explicit `first_coupon_date` overrides the first coupon and creates the first stub | Guarantees the last flow is maturity and keeps regular dates aligned with the redemption date. |
