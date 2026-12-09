@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 
-import { decimalToPercent, percentToDecimal } from "./format";
+import { decimalToPercent, isDecimalText, percentToDecimal } from "./format";
 import { batchSchema, curveSchema, engineErrorSchema, riskSchema } from "./schemas";
 import type { Batch, BondWire, Curve, ErrorDetail, Risk } from "./schemas";
 import type { FormState } from "./urlState";
@@ -106,11 +106,18 @@ export function useEngine<T>({
 
   useEffect(() => {
     if (!enabled || key === null) {
+      // The request that produced an error no longer applies (mode switch or
+      // half-typed input), so drop the banner instead of leaving it stale.
+      setState((previous) =>
+        previous.error === null ? previous : { ...previous, error: null },
+      );
       return;
     }
     const controller = new AbortController();
     let active = true;
-    setState((previous) => ({ ...previous, pending: true }));
+    // A new request supersedes the previous failure; the banner returns only if
+    // this attempt fails too.
+    setState((previous) => ({ ...previous, error: null, pending: true }));
 
     const timer = setTimeout(() => {
       postEngine(path, schema, JSON.parse(key), controller.signal)
@@ -209,6 +216,24 @@ export function curveBody(
     yield: yieldDecimal ?? percentToDecimal(form.yieldPercent),
     compounding: compounding(form),
   };
+}
+
+/**
+ * True when every field the current solve mode needs is a usable decimal.
+ *
+ * Mid-edit text such as "", "-" or "." must not reach the engine: the request
+ * is paused instead, so a half-typed number never raises a 422 banner.
+ */
+export function pricerInputsReady(form: FormState): boolean {
+  if (!isDecimalText(form.face) || !isDecimalText(form.couponPercent)) {
+    return false;
+  }
+  if (form.settlement.trim() === "") {
+    return false;
+  }
+  return form.mode === "yield"
+    ? isDecimalText(form.cleanPrice)
+    : isDecimalText(form.yieldPercent);
 }
 
 export type BatchOptions = {

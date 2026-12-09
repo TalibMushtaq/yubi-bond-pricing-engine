@@ -1,20 +1,11 @@
 "use client";
 
+import { DAY_COUNT_LABELS } from "@/lib/format";
 import type { Conventions } from "@/lib/schemas";
 import type { FormState } from "@/lib/urlState";
 
 import { DateField } from "./DateField";
 import { Field, SelectField } from "./Field";
-
-const DAY_COUNT_LABELS: Record<string, string> = {
-  THIRTY_360_US: "30/360 US",
-  THIRTY_E_360: "30E/360",
-  ACT_360: "ACT/360",
-  ACT_365F: "ACT/365F",
-  ACT_ACT_ICMA: "ACT/ACT ICMA",
-  ACT_ACT_ISDA: "ACT/ACT ISDA",
-  ACT_ACT_SEBI: "ACT/ACT SEBI",
-};
 
 const BDC_LABELS: Record<string, string> = {
   UNADJUSTED: "Unadjusted",
@@ -257,21 +248,21 @@ export function TermSheetForm({
       </section>
 
       <section className="form-section">
-        <h2 className="form-section-title">Pricing input</h2>
+        <h2 className="form-section-title">Solve for</h2>
         <div className="segmented" role="group" aria-label="Solve mode">
           <button
             type="button"
             aria-pressed={form.mode === "price"}
             onClick={() => onChange({ mode: "price" })}
           >
-            Price
+            Solve Price
           </button>
           <button
             type="button"
             aria-pressed={form.mode === "yield"}
             onClick={() => onChange({ mode: "yield" })}
           >
-            Yield
+            Solve Yield
           </button>
         </div>
         {form.mode === "price" ? (

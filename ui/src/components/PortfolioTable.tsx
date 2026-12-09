@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { decimalToPercent, formatFixed } from "@/lib/format";
+import { dayCountLabel, decimalToPercent, formatFixed } from "@/lib/format";
 import { modifiedDurationCue } from "@/lib/riskCues";
 import {
   PAGE_SIZE,
@@ -160,7 +160,9 @@ export function PortfolioTable({
               {header("accrued_interest", "Accrued", true)}
               {header("modified_duration", "Mod dur", true)}
               {header("dv01", "DV01", true)}
-              <th scope="col">Detail</th>
+              <th scope="col" className="action-cell">
+                <span className="sr-only">Action</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -173,46 +175,59 @@ export function PortfolioTable({
             ) : null}
             {pageData.pageRows.map((row) => {
               const result = row.result;
-              const key =
-                result === null
-                  ? null
-                  : `${result.bond_id}:${result.settlement}`;
-              const selected = key !== null && selectedKeys.has(key);
+
+              // Invalid CSV rows get one readable message across the numeric
+              // columns instead of eight dashes and a red corner note.
+              if (!row.ok || result === null) {
+                return (
+                  <tr key={row.index} className="row-error">
+                    <td className="select-cell">
+                      <input
+                        type="checkbox"
+                        className="checkbox"
+                        aria-label={`Select ${row.bond_id ?? `row ${row.index}`}`}
+                        checked={false}
+                        disabled
+                        readOnly
+                      />
+                    </td>
+                    <td className="mono strong error-bond">
+                      {row.bond_id ?? `Row ${row.index}`}
+                      <span className="badge badge-invalid">Invalid</span>
+                    </td>
+                    <td colSpan={10} className="error-message">
+                      <span className="error-row-index">Row {row.index}:</span>{" "}
+                      {row.error?.message ?? "This row could not be priced."}
+                    </td>
+                  </tr>
+                );
+              }
+
+              const key = `${result.bond_id}:${result.settlement}`;
+              const selected = selectedKeys.has(key);
               return (
-                <tr
-                  key={row.index}
-                  className={row.ok ? undefined : "row-error"}
-                >
+                <tr key={row.index} className={selected ? "row-selected" : undefined}>
                   <td className="select-cell">
                     <input
                       type="checkbox"
                       className="checkbox"
                       aria-label={`Select ${row.bond_id ?? `row ${row.index}`}`}
                       checked={selected}
-                      disabled={!row.ok}
                       onChange={() => onToggleSelect(row)}
                     />
                   </td>
                   <td className="mono strong">{row.bond_id ?? "—"}</td>
+                  <td className="numeric mono">{percent(result.coupon_rate)}</td>
+                  <td className="mono">{result.maturity_date}</td>
+                  <td className="mono">{dayCountLabel(result.day_count)}</td>
+                  <td className="numeric mono">{percent(result.yield)}</td>
+                  <td className="numeric mono">{formatFixed(result.clean_price, 4)}</td>
+                  <td className="numeric mono">{formatFixed(result.dirty_price, 4)}</td>
                   <td className="numeric mono">
-                    {result === null ? "—" : percent(result.coupon_rate)}
-                  </td>
-                  <td className="mono">{result?.maturity_date ?? "—"}</td>
-                  <td className="mono">{result?.day_count ?? "—"}</td>
-                  <td className="numeric mono">
-                    {result === null ? "—" : percent(result.yield)}
-                  </td>
-                  <td className="numeric mono">
-                    {result === null ? "—" : formatFixed(result.clean_price, 4)}
+                    {formatFixed(result.accrued_interest, 4)}
                   </td>
                   <td className="numeric mono">
-                    {result === null ? "—" : formatFixed(result.dirty_price, 4)}
-                  </td>
-                  <td className="numeric mono">
-                    {result === null ? "—" : formatFixed(result.accrued_interest, 4)}
-                  </td>
-                  <td className="numeric mono">
-                    {result === null || result.modified_duration === null ? (
+                    {result.modified_duration === null ? (
                       "—"
                     ) : (
                       <span className="risk-cell">
@@ -225,24 +240,17 @@ export function PortfolioTable({
                     )}
                   </td>
                   <td className="numeric mono">
-                    {result === null || result.dv01 === null
-                      ? "—"
-                      : formatFixed(result.dv01, 4)}
+                    {result.dv01 === null ? "—" : formatFixed(result.dv01, 4)}
                   </td>
-                  <td className="detail-cell">
-                    {row.ok ? (
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => onOpenInPricer(row)}
-                      >
-                        Open in Pricer
-                      </button>
-                    ) : (
-                      <span className="error-text">
-                        Row {row.index}: {row.error?.message}
-                      </span>
-                    )}
+                  <td className="action-cell">
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      aria-label="Open in Pricer"
+                      onClick={() => onOpenInPricer(row)}
+                    >
+                      Open <span aria-hidden="true">→</span>
+                    </button>
                   </td>
                 </tr>
               );

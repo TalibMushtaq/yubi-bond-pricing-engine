@@ -21,13 +21,15 @@
   --risk-elevated-soft: #332720;
   --risk-high: #f87171;
   --risk-high-soft: #322328;
+  --error-ink: #fb7185;
+  --error-soft: color-mix(in srgb, #fb7185 10%, transparent);
+  --table-head: color-mix(in srgb, #ffffff 4%, var(--surface-elevated));
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius: 10px;
   --shell: 1440px;
   color-scheme: dark;
 }
-
 [data-theme="light"] {
   --bg: #f6f7f9;
   --surface: #ffffff;
@@ -47,6 +49,9 @@
   --risk-elevated-soft: #f5ebe7;
   --risk-high: #b91c1c;
   --risk-high-soft: #f8e8e8;
+  --error-ink: #e11d48;
+  --error-soft: #fdf2f4;
+  --table-head: color-mix(in srgb, var(--ink) 4%, var(--surface-elevated));
   color-scheme: light;
 }
 
@@ -980,6 +985,12 @@ button:disabled {
   gap: 6px;
 }
 
+/* Fixed-width tier badge keeps every Modified Duration digit on one axis. */
+.risk-cell .risk-pill {
+  min-width: 84px;
+  justify-content: center;
+}
+
 .numeric .risk-cell {
   justify-content: flex-end;
 }
@@ -1226,7 +1237,17 @@ button:disabled {
   text-align: left;
   white-space: nowrap;
   border-bottom: 1px solid var(--hairline);
-  background: var(--surface-elevated);
+  background: var(--table-head);
+}
+
+/* Numeric headers sit on the same right edge as their tabular figures. */
+.data-table th.numeric {
+  text-align: right;
+}
+
+.data-table th.numeric .sort-button {
+  width: 100%;
+  justify-content: flex-end;
 }
 
 .data-table th[scope="row"] {
@@ -1236,9 +1257,13 @@ button:disabled {
 }
 
 .data-table td {
-  padding: 7px 8px;
+  padding: 10px 8px;
   border-bottom: 1px solid var(--hairline);
   white-space: nowrap;
+}
+
+.data-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
 .data-table tr:last-child td {
@@ -1265,22 +1290,71 @@ button:disabled {
   font-size: 8px;
 }
 
-.row-error {
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
+.row-error td {
+  background: var(--error-soft);
 }
 
-.error-text {
-  display: inline-block;
-  max-width: 360px;
+.error-bond {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-invalid {
+  color: var(--error-ink);
+  border-color: var(--error-ink);
+  background: color-mix(in srgb, var(--error-ink) 12%, transparent);
+}
+
+.error-message {
   white-space: normal;
-  color: var(--danger);
+  text-align: left;
+  color: var(--error-ink);
+  font-size: 11px;
+}
+
+.error-row-index {
+  color: var(--muted);
+}
+
+.row-selected td {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.action-cell {
+  width: 92px;
+  text-align: right;
+}
+
+/* Compact ghost action: present but quiet until the row is inspected. */
+.ghost-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-family: var(--font-sans);
   font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.55;
+  transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.detail-cell {
-  white-space: normal;
-  min-width: 140px;
+.ghost-button:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  opacity: 1;
 }
+
+tr:hover .ghost-button,
+.ghost-button:focus-visible {
+  opacity: 1;
+}
+
+
 
 .select-cell {
   width: 32px;

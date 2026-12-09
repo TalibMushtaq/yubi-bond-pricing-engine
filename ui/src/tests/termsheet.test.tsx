@@ -118,7 +118,7 @@ describe("TermSheetForm", () => {
     const user = userEvent.setup();
     render(<Harness />);
 
-    await user.click(screen.getByRole("button", { name: "Yield" }));
+    await user.click(screen.getByRole("button", { name: "Solve Yield" }));
 
     expect(screen.getByLabelText("Clean price")).toBeInTheDocument();
     expect(screen.queryByLabelText("Yield to maturity")).not.toBeInTheDocument();

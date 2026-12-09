@@ -17,6 +17,7 @@ import {
   curveBody,
   getEngine,
   priceBody,
+  pricerInputsReady,
   riskBody,
   scheduleBody,
   toEngineError,
@@ -103,10 +104,6 @@ export default function Page() {
     };
   }, []);
 
-  const onChange = useCallback((patch: Partial<FormState>) => {
-    setForm((previous) => ({ ...previous, ...patch }));
-  }, []);
-
   const onTab = useCallback((next: Tab) => {
     setTab(next);
     if (next !== "portfolio") {
@@ -114,10 +111,16 @@ export default function Page() {
     }
   }, []);
 
+  // Pause the whole pricer while a required field is empty or mid-edit.
+  const inputsReady = pricerInputsReady(form);
+
   const yieldState = useEngine({
     path: "yield",
     schema: yieldSchema,
-    body: tab === "pricer" && form.mode === "yield" ? yieldBody(form) : null,
+    body:
+      tab === "pricer" && form.mode === "yield" && inputsReady
+        ? yieldBody(form)
+        : null,
     nonce: retry,
   });
   const solvedYield = yieldState.data?.yield ?? null;
@@ -128,7 +131,7 @@ export default function Page() {
     path: "price",
     schema: priceSchema,
     body:
-      tab === "pricer" && activeYield !== null
+      tab === "pricer" && inputsReady && activeYield !== null
         ? priceBody(form, activeYield)
         : null,
     nonce: retry,
@@ -137,7 +140,7 @@ export default function Page() {
     path: "risk",
     schema: riskSchema,
     body:
-      tab === "pricer" && activeYield !== null
+      tab === "pricer" && inputsReady && activeYield !== null
         ? riskBody(form, activeYield)
         : null,
     nonce: retry,
@@ -146,7 +149,7 @@ export default function Page() {
     path: "curve",
     schema: curveSchema,
     body:
-      tab === "pricer" && activeYield !== null
+      tab === "pricer" && inputsReady && activeYield !== null
         ? curveBody(form, activeYield)
         : null,
     nonce: retry,
@@ -157,6 +160,31 @@ export default function Page() {
     body: tab === "schedule" ? scheduleBody(form) : null,
     nonce: retry,
   });
+
+  const onChange = useCallback(
+    (patch: Partial<FormState>) => {
+      setForm((previous) => {
+        const next = { ...previous, ...patch };
+        if (patch.mode !== undefined && patch.mode !== previous.mode) {
+          // Carry the last solved figure across so the new mode has an input.
+          if (next.mode === "yield" && next.cleanPrice.trim() === "") {
+            const last = priceState.data?.clean_price;
+            if (last !== undefined) {
+              next.cleanPrice = last;
+            }
+          }
+          if (next.mode === "price" && next.yieldPercent.trim() === "") {
+            const last = solvedYield ?? priceState.data?.yield;
+            if (last !== undefined) {
+              next.yieldPercent = decimalToPercent(last);
+            }
+          }
+        }
+        return next;
+      });
+    },
+    [priceState.data, solvedYield],
+  );
 
   const pricerError =
     yieldState.error ??

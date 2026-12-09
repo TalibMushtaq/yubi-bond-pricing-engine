@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -79,13 +79,48 @@ function renderTable(
 }
 
 describe("PortfolioTable", () => {
-  it("renders error rows with their row number and reason", () => {
+  it("renders invalid rows as one readable message with an INVALID badge", () => {
     renderTable([makeRow(1), makeErrorRow(2)]);
 
-    expect(
-      screen.getByText("Row 2: coupon_rate must be below 1"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("BAD-ROW").closest("tr")).toHaveClass("row-error");
+    const row = screen.getByText("BAD-ROW").closest("tr");
+    expect(row).toHaveClass("row-error");
+    expect(within(row as HTMLElement).getByText("Invalid")).toHaveClass(
+      "badge-invalid",
+    );
+
+    const message = within(row as HTMLElement).getByText(
+      /coupon_rate must be below 1/,
+    );
+    expect(message).toHaveAttribute("colspan", "10");
+    expect(message).toHaveClass("error-message");
+    expect(within(row as HTMLElement).queryByText("—")).not.toBeInTheDocument();
+  });
+
+  it("right-aligns numeric headers and leaves text headers left", () => {
+    renderTable([makeRow(1)]);
+
+    for (const name of [/Coupon/, /Yield/, /Clean/, /Dirty/, /Accrued/, /Mod dur/, /DV01/]) {
+      expect(screen.getByRole("columnheader", { name })).toHaveClass("numeric");
+    }
+    for (const name of [/Bond ID/, /Maturity/, /Day count/]) {
+      expect(screen.getByRole("columnheader", { name })).not.toHaveClass(
+        "numeric",
+      );
+    }
+    expect(screen.getByRole("columnheader", { name: "Action" })).toHaveClass(
+      "action-cell",
+    );
+  });
+
+  it("shows human day-count labels and a compact open action", () => {
+    renderTable([makeRow(1, { day_count: "THIRTY_E_360" })]);
+
+    expect(screen.getByText("30E/360")).toBeInTheDocument();
+    expect(screen.queryByText("THIRTY_E_360")).not.toBeInTheDocument();
+
+    const open = screen.getByRole("button", { name: "Open in Pricer" });
+    expect(open).toHaveClass("ghost-button");
+    expect(open).toHaveTextContent("Open");
   });
 
   it("filters to failed rows only", async () => {

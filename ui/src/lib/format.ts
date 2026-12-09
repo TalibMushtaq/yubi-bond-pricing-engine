@@ -58,6 +58,27 @@ export function isDecimalText(value: string): boolean {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim());
 }
 
+/** Day-count enum values are wire identifiers; this is the display-facing label. */
+export const DAY_COUNT_LABELS: Record<string, string> = {
+  ACT_ACT_SEBI: "ACT/ACT SEBI",
+  THIRTY_E_360: "30E/360",
+  THIRTY_360_US: "30/360 US",
+  ACT_365F: "ACT/365F",
+  ACT_360: "ACT/360",
+  ACT_ACT_ICMA: "ACT/ACT ICMA",
+  ACT_ACT_ISDA: "ACT/ACT ISDA",
+};
+
+/**
+ * Human-readable day-count label for display only.
+ *
+ * API payloads keep the raw enum so transports and golden fixtures stay
+ * byte-identical; unknown values fall through unchanged rather than guessing.
+ */
+export function dayCountLabel(value: string): string {
+  return DAY_COUNT_LABELS[value] ?? value;
+}
+
 const DIGIT_RUN = "0123456789";
 
 function incrementDigits(digits: string): string {

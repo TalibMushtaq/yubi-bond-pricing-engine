@@ -1,8 +1,10 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useEngine } from "@/lib/api";
+import { pricerInputsReady, useEngine } from "@/lib/api";
 import { priceSchema } from "@/lib/schemas";
+import { defaultForm } from "@/lib/urlState";
+import type { FormState } from "@/lib/urlState";
 
 const OK_PAYLOAD = {
   bond_id: "GEC-2030-30E",
@@ -93,5 +95,67 @@ describe("useEngine", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.current.pending).toBe(false);
+  });
+
+  it("clears a stale error when the body becomes null", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: "invalid_term_sheet",
+              message: "clean_price: invalid",
+              field: "clean_price",
+            },
+          },
+          422,
+        ),
+      ),
+    );
+
+    const { result, rerender } = renderHook(
+      ({ body }: { body: { value: number } | null }) =>
+        useEngine({ path: "yield", schema: priceSchema, body, debounceMs: 0 }),
+      { initialProps: { body: { value: 1 } as { value: number } | null } },
+    );
+
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+
+    rerender({ body: null });
+
+    await waitFor(() => expect(result.current.error).toBeNull());
+  });
+});
+
+describe("pricerInputsReady", () => {
+  function form(overrides: Partial<FormState>): FormState {
+    return { ...defaultForm, ...overrides };
+  }
+
+  it("accepts the default price-mode form", () => {
+    expect(pricerInputsReady(form({}))).toBe(true);
+  });
+
+  it("pauses when the active input is empty or mid-edit", () => {
+    for (const draft of ["", "-", ".", "-."]) {
+      expect(pricerInputsReady(form({ yieldPercent: draft }))).toBe(false);
+      expect(
+        pricerInputsReady(form({ mode: "yield", cleanPrice: draft })),
+      ).toBe(false);
+    }
+  });
+
+  it("ignores the inactive mode's input", () => {
+    expect(pricerInputsReady(form({ cleanPrice: "" }))).toBe(true);
+    expect(pricerInputsReady(form({ mode: "yield", yieldPercent: "" }))).toBe(
+      true,
+    );
+  });
+
+  it("pauses when bond terms are missing", () => {
+    expect(pricerInputsReady(form({ face: "" }))).toBe(false);
+    expect(pricerInputsReady(form({ couponPercent: "" }))).toBe(false);
+    expect(pricerInputsReady(form({ settlement: "" }))).toBe(false);
   });
 });
