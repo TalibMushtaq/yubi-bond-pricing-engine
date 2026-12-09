@@ -3,6 +3,7 @@
 import type { Conventions } from "@/lib/schemas";
 import type { FormState } from "@/lib/urlState";
 
+import { DateField } from "./DateField";
 import { Field, SelectField } from "./Field";
 
 const DAY_COUNT_LABELS: Record<string, string> = {
@@ -176,18 +177,16 @@ export function TermSheetForm({
       <section className="form-section">
         <h2 className="form-section-title">Schedule &amp; conventions</h2>
         <div className="form-row">
-          <Field
+          <DateField
             id="issueDate"
             label="Issue date"
-            type="date"
             value={form.issueDate}
             onChange={(issueDate) => onChange({ issueDate })}
             hint="issue"
           />
-          <Field
+          <DateField
             id="maturityDate"
             label="Maturity date"
-            type="date"
             value={form.maturityDate}
             onChange={(maturityDate) => onChange({ maturityDate })}
             hint="maturity"
@@ -227,13 +226,13 @@ export function TermSheetForm({
               options={bdcOptions}
               hint="bdc"
             />
-            <Field
+            <DateField
               id="firstCouponDate"
               label="First coupon date"
-              type="date"
               value={form.firstCouponDate}
               onChange={(firstCouponDate) => onChange({ firstCouponDate })}
               hint="firstCoupon"
+              allowEmpty
             />
             <Field
               id="compounding"
@@ -295,10 +294,9 @@ export function TermSheetForm({
             inputMode="decimal"
           />
         )}
-        <Field
+        <DateField
           id="settlement"
           label="Settlement date"
-          type="date"
           value={form.settlement}
           onChange={(settlement) => onChange({ settlement })}
           hint="settlement"

@@ -59,6 +59,34 @@ describe("TermSheetForm", () => {
     expect(redemption).toHaveValue("100");
   });
 
+  it("shows and edits dates as dd/mm/yyyy", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const issue = screen.getByLabelText("Issue date");
+
+    expect(issue).toHaveValue("15/07/2020");
+
+    await user.clear(issue);
+    await user.type(issue, "16/06/2025");
+
+    expect(issue).toHaveValue("16/06/2025");
+  });
+
+  it("reverts an impossible date on blur", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const issue = screen.getByLabelText("Issue date");
+
+    await user.clear(issue);
+    await user.type(issue, "31/02/2025");
+
+    expect(issue).toHaveAttribute("aria-invalid", "true");
+
+    await user.tab();
+
+    expect(issue).toHaveValue("15/07/2020");
+  });
+
   it("fills the form from a preset", async () => {
     const user = userEvent.setup();
     render(<Harness />);

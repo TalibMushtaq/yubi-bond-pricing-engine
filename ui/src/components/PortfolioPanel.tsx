@@ -6,6 +6,7 @@ import { decimalToPercent, formatFixed } from "@/lib/format";
 import { fetchSamplePortfolio, postBatchCsv, toEngineError } from "@/lib/api";
 import type { Batch, BatchRow } from "@/lib/schemas";
 
+import { DateField } from "./DateField";
 import { PortfolioTable } from "./PortfolioTable";
 
 type PortfolioPanelProps = {
@@ -92,15 +93,12 @@ export function PortfolioPanel({
   return (
     <section className="portfolio">
       <div className="portfolio-controls">
-        <label className="control">
-          <span className="control-label">Settlement</span>
-          <input
-            type="date"
-            className="input"
-            value={settlement}
-            onChange={(event) => setSettlement(event.target.value)}
-          />
-        </label>
+        <DateField
+          id="portfolioSettlement"
+          label="Settlement"
+          value={settlement}
+          onChange={setSettlement}
+        />
 
         <label className="checkbox-row control">
           <input
