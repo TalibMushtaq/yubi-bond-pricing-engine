@@ -8,11 +8,12 @@ Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime n
 
 ## Quick start
 
-Docker is the reproducible path and the one used for final verification:
+Docker is the reproducible path and the only requirement: no local Python or Node is needed.
 
 ```bash
 make test   # build the test image and run pytest
 make run    # build the runtime image and run the demo
+make ui     # build and start the engine + par stack on http://localhost:3000
 ```
 
 Local development requires Python 3.12 and the pinned dev dependencies:
@@ -112,6 +113,25 @@ For any stdio MCP client, point it at the launcher. It pins the venv interpreter
 
 Client-specific shapes follow; replace `/absolute/path/...` with this repository.
 
+If your host runs any Python other than 3.12, skip the launcher and use the Docker `stdio`
+command, which carries its own pinned interpreter:
+
+```json
+{
+  "mcpServers": {
+    "bondengine": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i", "-e", "PYTHONPATH=/app/src",
+        "yubi-bond", "python", "-m", "bondengine.mcp_server"
+      ]
+    }
+  }
+}
+```
+
+Build the image once with `make run` (or `docker build --target runtime -t yubi-bond .`).
+
 Local Python registration (absolute path to this repository):
 
 ```json
@@ -160,23 +180,8 @@ opencode mcp list
 ```
 
 `protocol: "legacy"` skips OpenCode's 2026-07-28 probe, which this server predates.
-The `mcpServers` snippets below are for Claude Desktop-style clients.
-
-Docker registration, using the pinned runtime image:
-
-```json
-{
-  "mcpServers": {
-    "bondengine": {
-      "command": "docker",
-      "args": [
-        "run", "--rm", "-i", "-e", "PYTHONPATH=/app/src",
-        "yubi-bond", "python", "-m", "bondengine.mcp_server"
-      ]
-    }
-  }
-}
-```
+The `mcpServers` snippets here are for Claude Desktop-style clients; the Docker `stdio`
+snippet above is the version-independent choice.
 
 Sample prompt: "Price a 100 face, 6.5% half-yearly bond issued 2020-07-15, maturing 2030-07-15,
 30E/360, at a 7.1% yield settled 2025-06-16. Quote the clean, accrued and dirty prices exactly
