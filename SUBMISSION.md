@@ -1,7 +1,7 @@
 Submission Header: Problem 1 - High-Precision Bond Pricing Engine
 Candidate Name: Talib Mushtaq Dar
-Institution & Roll Identifier: Alva's Institute of Engineering and Technology | 4AL23CS172
-GitHub Repository Link: <YOUR_PUBLIC_GITHUB_URL>
+Institution & Roll Identifier: Not applicable (off-campus applicant)
+GitHub Repository Link: https://github.com/TalibMushtaq/yubi-bond-pricing-engine
 Target Commit Hash: See submitted commit SHA (recorded in submission form; Git commits cannot self-reference)
 
 1. Problem Definition
