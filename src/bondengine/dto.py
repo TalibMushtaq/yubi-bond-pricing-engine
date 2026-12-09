@@ -10,6 +10,7 @@ silently ignored.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Literal
@@ -63,9 +64,13 @@ __all__ = [
     "YieldRequest",
     "YieldResponse",
     "service_error_from_exception",
+    "service_error_from_validation_errors",
 ]
 
-MAX_DECIMAL_TEXT = 40
+# The engine emits up to 40 significant digits, so a fixed-point price can be about
+# 42 characters. The cap must accept the service's own output so that a price can be
+# fed straight back into /yield; 60 leaves room for a sign and a large integer part.
+MAX_DECIMAL_TEXT = 60
 BOND_ID_PATTERN = r"^[A-Za-z0-9 _./-]{1,64}$"
 
 # Frequency is a Literal in the frozen core, not an enum. Mirror it exactly and let
@@ -217,6 +222,13 @@ class BatchItem(_RequestModel):
 
     bond: BondRequest
     yield_rate: DecStr = Field(alias="yield")
+    settlement: date | None = None
+
+
+class BatchRequest(_RequestModel):
+    """JSON batch body. Rows stay raw so one bad row cannot fail the request."""
+
+    rows: list[dict[str, Any]]
     settlement: date | None = None
 
 
@@ -415,11 +427,10 @@ class ServiceError(Exception):
 
 
 def _validation_detail(
-    exc: ValidationError,
+    errors: Sequence[Mapping[str, Any]],
     prefix: str | None,
 ) -> tuple[str | None, str]:
     """Turn the first Pydantic error into a dotted field path and one-line message."""
-    errors = exc.errors()
     if not errors:
         return prefix, "invalid value"
 
@@ -436,6 +447,20 @@ def _validation_detail(
     if field is not None:
         message = f"{field}: {message}"
     return field, " ".join(message.split())
+
+
+def service_error_from_validation_errors(
+    errors: Sequence[Mapping[str, Any]],
+    *,
+    field: str | None = None,
+) -> ServiceError:
+    """Build a 422 service error from raw validation error dictionaries.
+
+    FastAPI's ``RequestValidationError`` is not a Pydantic ``ValidationError`` in
+    every version, so the API layer passes ``exc.errors()`` through this helper.
+    """
+    detail_field, message = _validation_detail(errors, field)
+    return ServiceError("invalid_term_sheet", message, field=detail_field)
 
 
 def service_error_from_exception(
@@ -465,7 +490,7 @@ def service_error_from_exception(
             field=field,
         )
     if isinstance(exc, ValidationError):
-        detail_field, message = _validation_detail(exc, field)
+        detail_field, message = _validation_detail(exc.errors(), field)
         return ServiceError("invalid_term_sheet", message, field=detail_field)
     if isinstance(exc, InvalidTermSheetError):
         return ServiceError(

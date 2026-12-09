@@ -259,7 +259,7 @@ def test_request_decimals_must_be_strings(value: object) -> None:
 
 @pytest.mark.parametrize(
     "value",
-    ["NaN", "sNaN", "Infinity", "-Infinity", "", "   ", "1" + "0" * 40],
+    ["NaN", "sNaN", "Infinity", "-Infinity", "", "   ", "1" + "0" * 60],
 )
 def test_request_decimals_must_be_finite_and_bounded(value: str) -> None:
     """Non-finite, empty and over-long decimal text is rejected."""
