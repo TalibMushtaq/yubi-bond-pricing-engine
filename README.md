@@ -111,6 +111,42 @@ Local Python registration (absolute path to this repository):
 }
 ```
 
+OpenCode (V2) registers local servers under `mcp.servers`, not `mcpServers`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "bondengine": {
+        "type": "local",
+        "command": [
+          "/absolute/path/to/yubi-bond-pricing-engine/.venv/bin/python",
+          "-m",
+          "bondengine.mcp_server"
+        ],
+        "environment": {
+          "PYTHONPATH": "/absolute/path/to/yubi-bond-pricing-engine/src"
+        },
+        "protocol": "legacy"
+      }
+    }
+  }
+}
+```
+
+Or add it with the CLI, then check it:
+
+```bash
+opencode mcp add bondengine --global \
+  --env PYTHONPATH=/absolute/path/to/yubi-bond-pricing-engine/src \
+  -- /absolute/path/to/yubi-bond-pricing-engine/.venv/bin/python -m bondengine.mcp_server
+opencode mcp list
+```
+
+`protocol: "legacy"` skips OpenCode's 2026-07-28 probe, which this server predates.
+The `mcpServers` snippets below are for Claude Desktop-style clients.
+
 Docker registration, using the pinned runtime image:
 
 ```json
