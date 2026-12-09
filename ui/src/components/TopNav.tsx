@@ -32,7 +32,7 @@ export function TopNav({
     <header className="topnav">
       <div className="topnav-inner">
         <div className="brand">
-          <span className="brand-mark">par</span>
+          <span className="brand-mark">basis</span>
           <span className="brand-sub">Fixed-Income Pricing Engine</span>
         </div>
 

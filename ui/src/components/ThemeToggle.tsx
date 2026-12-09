@@ -9,7 +9,7 @@ export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("par-theme");
+    const stored = window.localStorage.getItem("basis-theme");
     if (stored === "light" || stored === "dark") {
       setTheme(stored);
       document.documentElement.dataset.theme = stored;
@@ -20,7 +20,7 @@ export function ThemeToggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    window.localStorage.setItem("par-theme", next);
+    window.localStorage.setItem("basis-theme", next);
   }
 
   return (

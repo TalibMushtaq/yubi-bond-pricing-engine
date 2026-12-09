@@ -1,4 +1,4 @@
-# Multi-stage build for the par workbench. Pinned by tag and manifest digest.
+# Multi-stage build for the basis workbench. Pinned by tag and manifest digest.
 FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS deps
 
 WORKDIR /app

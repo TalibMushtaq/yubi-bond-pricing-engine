@@ -26,7 +26,7 @@ export type FormState = {
 
 export const defaultForm: FormState = {
   mode: "price",
-  bondId: "PAR-WORKBENCH",
+  bondId: "BASIS-WORKBENCH",
   face: "100",
   couponPercent: "6.5",
   frequency: "2",

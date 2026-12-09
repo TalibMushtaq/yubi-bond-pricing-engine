@@ -20,7 +20,7 @@ Trade-offs: Decimal exactness over float speed; maturity-backward schedules so m
 the final cash flow; a labeled secondary demand model, not a bond-risk substitute.
 
 3. User Interface Design
-`par` is a 12-column dark/light institutional fixed-income terminal. Prices display as strings
+`basis` is a 12-column dark/light institutional fixed-income terminal. Prices display as strings
 at 4 dp with expandable exact 40 dp copy; every value travels as zero-float `DecStr`, so no
 JavaScript `Number` touches money. Risk gauges are color-coded and face-normalized: DV01 in
 price points per 100 face, convexity on an inverted scale. The Pricer tab pairs the term sheet

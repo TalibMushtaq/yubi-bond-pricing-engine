@@ -144,7 +144,7 @@ export function useEngine<T>({
 /** Build the wire bond object from the term-sheet form. */
 export function bondFromForm(form: FormState): BondWire {
   return {
-    bond_id: form.bondId.trim() === "" ? "PAR-WORKBENCH" : form.bondId,
+    bond_id: form.bondId.trim() === "" ? "BASIS-WORKBENCH" : form.bondId,
     face: form.face,
     coupon_rate: percentToDecimal(form.couponPercent || "0"),
     frequency: Number(form.frequency),

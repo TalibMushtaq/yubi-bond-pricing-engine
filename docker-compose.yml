@@ -16,12 +16,12 @@ services:
       retries: 12
       start_period: 5s
     networks:
-      - par
+      - basis
 
   ui:
     build:
       context: ./ui
-    image: par-ui
+    image: basis-ui
     ports:
       - "3000:3000"
     environment:
@@ -30,8 +30,8 @@ services:
       engine:
         condition: service_healthy
     networks:
-      - par
+      - basis
 
 networks:
-  par:
+  basis:
     driver: bridge

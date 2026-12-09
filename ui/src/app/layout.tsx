@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "par — bond pricing workbench",
+  title: "basis — bond pricing workbench",
   description:
     "Deterministic bond pricing, yield, risk and cash-flow workbench over an exact Decimal engine.",
 };

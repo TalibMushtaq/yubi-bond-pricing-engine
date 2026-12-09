@@ -82,7 +82,7 @@ export function PortfolioPanel({
 
   async function downloadSample() {
     try {
-      downloadText(await fetchSamplePortfolio(), "par-sample-portfolio.csv");
+      downloadText(await fetchSamplePortfolio(), "basis-sample-portfolio.csv");
     } catch (caught: unknown) {
       setError(toEngineError(caught).message);
     }

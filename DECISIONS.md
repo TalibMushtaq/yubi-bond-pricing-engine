@@ -83,6 +83,7 @@ specification or an authoritative circular is silent; resolved items are unmarke
 | 2026-12-09 | HTTP test client package | `httpx2` (starlette's preferred client), not `httpx` | Starlette 1.10 prefers `httpx2` and warns on the old package; `mcp` already depends on it. |
 | 2026-12-09 | MCP result shape | Structured payload in `structuredContent` plus a one-line text summary | Satisfies the MCP structured-output convention without duplicating the JSON in prose. |
 | 2026-12-09 | Decimal text length cap | 60 characters, not 40 | The engine emits up to 40 significant digits, so a clean price is about 42 characters; `/yield` must accept the exact string `/price` returned or the documented round trip fails. |
+| 2026-12-09 | UI product name | `basis` (renamed from `par`) | `basis` names the yield/price spread the workstation measures and reads in bond vocabulary; cosmetic only, no engine, API or MCP behaviour depends on the string. |
 
 All reviewed assumptions are recorded above. Items marked `ASSUMPTION` or `LIMITATION` are
 documented policy choices; no unclassified verification items remain.
