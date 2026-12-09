@@ -6,8 +6,8 @@ Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime n
 > Status: engine under construction. Validated models, typed errors, day-count conventions,
 > calendars, coupon schedules, yield-to-price/accrued-interest, price-to-yield, risk,
 > market-data loaders, synthetic sample data, the CLI demo, golden-fixture parity,
-> Hypothesis invariants and explicit edge-case tests are in place; batch pricing and
-> elasticity are added later.
+> Hypothesis invariants, explicit edge cases, deterministic batch pricing and the benchmark
+> harness are in place; the elasticity model is added later.
 
 ## Quick start
 
@@ -28,8 +28,9 @@ make test-local
 make run-local
 ```
 
-`make bench` and `make bench-full` are wired to the benchmark harness; the harness itself is
-added later.
+`make bench` runs the quick benchmark and writes `bench_results.json` (gitignored);
+`make bench-full` runs the larger workload. `make bench` and `make bench-full` are wired to
+the benchmark harness.
 
 ## Layout
 
@@ -57,5 +58,5 @@ Build steps land as small, reviewable commits. The current commit adds validated
 domain models, typed errors, all seven day-count conventions, business-day calendars,
 coupon-schedule generation, yield-to-price/accrued-interest calculations, the
 Newton/bisection price-to-yield solver, analytic risk measures, market-data loaders, synthetic
-sample data, the end-to-end CLI demo, golden-fixture parity tests, Hypothesis invariants and
-explicit edge-case tests.
+sample data, the end-to-end CLI demo, golden-fixture parity tests, Hypothesis invariants,
+explicit edge-case tests, deterministic batch pricing and the benchmark harness.
