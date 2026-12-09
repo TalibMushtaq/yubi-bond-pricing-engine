@@ -1,6 +1,7 @@
 IMAGE ?= yubi-bond
 TEST_IMAGE ?= yubi-bond-test
-PYTHON ?= python3
+# Prefer the local virtualenv when it exists; fall back to python3.
+PYTHON ?= $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
 
 .PHONY: run run-local test test-local bench bench-full lint clean api mcp ui smoke-ui
 
