@@ -132,10 +132,9 @@ command, which carries its own pinned interpreter:
 
 Build the image once with `make run` (or `docker build --target runtime -t yubi-bond .`).
 
-Scripted one-shot pipes should hold stdin open for a moment after the last request
-(`{ cat requests.ndjson; sleep 1; } | docker run --rm -i ...`). The stdio transport closes
-its write side as soon as it sees EOF, so a client that hangs up immediately can miss the
-final response; interactive MCP clients keep the stream open and are unaffected.
+Scripted clients should read each response before sending the next request, exactly as
+interactive clients do. A burst of piped requests followed immediately by EOF can miss the
+last response, because the stdio transport closes its write side at EOF.
 
 Local Python registration (absolute path to this repository):
 
