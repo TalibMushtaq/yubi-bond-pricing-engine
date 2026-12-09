@@ -3,21 +3,32 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from pathlib import Path
 from time import perf_counter_ns
+from typing import TextIO
 
 from bondengine import __version__
+from bondengine.batch import price_batch
 from bondengine.elasticity import (
     arc_elasticity,
     classify_elasticity,
     fit_constant_elasticity,
 )
 from bondengine.errors import BondEngineError, InvalidTermSheetError
-from bondengine.market_data import load_bonds, load_demand, load_quotes
+from bondengine.market_data import (
+    _bond_from_row,
+    _quote_from_row,
+    _read_records,
+    load_bonds,
+    load_demand,
+    load_quotes,
+)
 from bondengine.models import Bond, PriceResult, Quote, RiskResult
 from bondengine.pricing import price_from_yield
 from bondengine.risk import risk_measures
@@ -27,6 +38,18 @@ _DEMO_SETTLEMENT = date(2025, 6, 16)
 _DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 _PRECISION = 40
 _LOWER = Decimal("1e-10")
+_BATCH_PRICE_PLACES = 10
+_BATCH_YIELD_PLACES = 12
+_BATCH_COLUMNS = [
+    "row",
+    "bond_id",
+    "status",
+    "clean_price",
+    "dirty_price",
+    "accrued_interest",
+    "yield_rate",
+    "error",
+]
 
 
 @dataclass(frozen=True)
@@ -38,6 +61,18 @@ class _DemoRow:
     yield_rate: Decimal
     price: PriceResult
     risk: RiskResult
+
+
+@dataclass(frozen=True)
+class _BatchOutput:
+    """One output row from the batch command."""
+
+    row: int
+    bond_id: str
+    status: str
+    price: PriceResult | None
+    yield_rate: Decimal | None
+    error: str
 
 
 def _fmt(value: Decimal, places: int) -> str:
@@ -265,6 +300,206 @@ def _run_demo(data_dir: Path = _DATA_DIR) -> int:
     return 0 if passed and elasticity_ok else 1
 
 
+def _positive_int(value: str) -> int:
+    """Parse a strictly positive worker count for argparse."""
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid integer: {value!r}") from exc
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("workers must be positive")
+    return parsed
+
+
+def _iso_date(value: str) -> date:
+    """Parse an ISO settlement date for argparse."""
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid date: {value!r}") from exc
+
+
+def _one_line(message: str) -> str:
+    """Collapse a multi-line validation message into one report line."""
+    return " ".join(message.split())
+
+
+def _resolve_quote_yield(bond: Bond, settlement: date, quote: Quote) -> Decimal:
+    """Return the quote yield, or solve it from the quote clean price."""
+    if quote.yield_rate is not None:
+        return quote.yield_rate
+    if quote.clean_price is not None:
+        return yield_from_price(bond, settlement, quote.clean_price)
+    raise InvalidTermSheetError(f"quote for {bond.bond_id} has no price or yield")
+
+
+def _price_batch_with_fallback(
+    bonds: Sequence[Bond],
+    settlement: date,
+    yields: Sequence[Decimal],
+    *,
+    exact: bool,
+    workers: int | None,
+) -> list[PriceResult | str]:
+    """Price valid rows, isolating per-row failures instead of aborting the batch.
+
+    A single bad row can make the whole pooled call fail, so on failure each row
+    is retried alone. That keeps the fast pooled path for normal input while
+    still reporting every bad row separately.
+    """
+    try:
+        return list(
+            price_batch(bonds, settlement, yields, workers=workers, exact=exact)
+        )
+    except (BondEngineError, ArithmeticError, ValueError, TypeError):
+        results: list[PriceResult | str] = []
+        for bond, yield_rate in zip(bonds, yields, strict=True):
+            try:
+                priced = price_batch(
+                    [bond], settlement, [yield_rate], workers=1, exact=exact
+                )
+            except (BondEngineError, ArithmeticError, ValueError, TypeError) as exc:
+                results.append(_one_line(str(exc)))
+            else:
+                results.append(priced[0])
+        return results
+
+
+def _batch_decimal(value: Decimal, places: int) -> str:
+    """Format an output decimal without scientific notation."""
+    quantum = Decimal(1).scaleb(-places)
+    return format(value.quantize(quantum, rounding=ROUND_HALF_EVEN), "f")
+
+
+def _write_batch_rows(rows: Sequence[_BatchOutput], handle: TextIO) -> None:
+    """Write the structured batch result table as CSV."""
+    writer = csv.writer(handle, lineterminator="\n")
+    writer.writerow(_BATCH_COLUMNS)
+    for entry in rows:
+        price = entry.price
+        writer.writerow(
+            [
+                entry.row,
+                entry.bond_id,
+                entry.status,
+                ""
+                if price is None
+                else _batch_decimal(price.clean_price, _BATCH_PRICE_PLACES),
+                ""
+                if price is None
+                else _batch_decimal(price.dirty_price, _BATCH_PRICE_PLACES),
+                ""
+                if price is None
+                else _batch_decimal(price.accrued_interest, _BATCH_PRICE_PLACES),
+                ""
+                if entry.yield_rate is None
+                else _batch_decimal(entry.yield_rate, _BATCH_YIELD_PLACES),
+                entry.error,
+            ]
+        )
+
+
+def _load_quotes_by_bond(path: Path) -> dict[str, Quote] | None:
+    """Parse a quote file row by row, skipping bad rows.
+
+    Returns ``None`` only when the file itself cannot be read, which is fatal;
+    malformed individual rows are reported and skipped so the batch can finish.
+    """
+    try:
+        records = _read_records(path)
+    except (OSError, InvalidTermSheetError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return None
+
+    quotes: dict[str, Quote] = {}
+    for index, row in enumerate(records, start=1):
+        try:
+            quote = _quote_from_row(row, path, index)
+        except InvalidTermSheetError as exc:
+            print(f"ERROR: {_one_line(str(exc))}", file=sys.stderr)
+            continue
+        quotes[quote.bond_id] = quote
+    return quotes
+
+
+def _run_batch(args: argparse.Namespace) -> int:
+    """Price a batch, reporting bad rows and continuing with the rest."""
+    source = Path(args.input)
+    try:
+        records = _read_records(source)
+    except (OSError, InvalidTermSheetError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    quote_map: dict[str, Quote] = {}
+    if args.quotes is not None:
+        loaded = _load_quotes_by_bond(Path(args.quotes))
+        if loaded is None:
+            return 2
+        quote_map = loaded
+
+    outputs: list[_BatchOutput] = []
+    valid_bonds: list[Bond] = []
+    valid_yields: list[Decimal] = []
+    valid_positions: list[int] = []
+    for index, row in enumerate(records, start=1):
+        bond_id = str(row.get("bond_id") or "").strip() or "?"
+        try:
+            bond = _bond_from_row(row, source, index)
+            quote = quote_map.get(bond.bond_id)
+            if quote is None:
+                quote = _quote_from_row(row, source, index)
+            yield_rate = _resolve_quote_yield(bond, args.settlement, quote)
+        except (
+            BondEngineError,
+            ArithmeticError,
+            ValueError,
+            TypeError,
+        ) as exc:
+            outputs.append(
+                _BatchOutput(index, bond_id, "failed", None, None, _one_line(str(exc)))
+            )
+            continue
+        valid_positions.append(len(outputs))
+        valid_bonds.append(bond)
+        valid_yields.append(yield_rate)
+        outputs.append(_BatchOutput(index, bond.bond_id, "ok", None, yield_rate, ""))
+
+    if valid_bonds:
+        results = _price_batch_with_fallback(
+            valid_bonds,
+            args.settlement,
+            valid_yields,
+            exact=args.mode == "exact",
+            workers=args.workers,
+        )
+        for position, result in zip(valid_positions, results, strict=True):
+            if isinstance(result, str):
+                outputs[position] = replace(
+                    outputs[position], status="failed", yield_rate=None, error=result
+                )
+            else:
+                outputs[position] = replace(outputs[position], price=result)
+
+    for entry in outputs:
+        if entry.status != "ok":
+            print(
+                f"ERROR: row {entry.row} ({entry.bond_id}): {entry.error}",
+                file=sys.stderr,
+            )
+
+    try:
+        if args.output is None:
+            _write_batch_rows(outputs, sys.stdout)
+        else:
+            with Path(args.output).open("w", newline="", encoding="utf-8") as handle:
+                _write_batch_rows(outputs, handle)
+    except OSError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser."""
     parser = argparse.ArgumentParser(
@@ -274,6 +509,45 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="command")
     subparsers.add_parser("demo", help="Run the end-to-end demo.")
+    batch = subparsers.add_parser(
+        "batch", help="Price a CSV/JSON batch with per-row error reporting."
+    )
+    batch.add_argument(
+        "--input",
+        required=True,
+        type=Path,
+        help="Bond term-sheet CSV or JSON; rows may also carry quote fields.",
+    )
+    batch.add_argument(
+        "--quotes",
+        type=Path,
+        default=None,
+        help="Optional quote CSV or JSON keyed by bond_id.",
+    )
+    batch.add_argument(
+        "--settlement",
+        type=_iso_date,
+        default=_DEMO_SETTLEMENT,
+        help="Settlement date in YYYY-MM-DD form (default: 2025-06-16).",
+    )
+    batch.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output CSV path; defaults to stdout.",
+    )
+    batch.add_argument(
+        "--mode",
+        choices=("exact", "fast"),
+        default="exact",
+        help="Pricing path: exact Decimal math (default) or float throughput.",
+    )
+    batch.add_argument(
+        "--workers",
+        type=_positive_int,
+        default=None,
+        help="Worker processes; defaults to the CPU count capped at 8.",
+    )
     return parser
 
 
@@ -283,6 +557,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "demo":
         return _run_demo()
+    if args.command == "batch":
+        return _run_batch(args)
     parser.print_help()
     return 0
 

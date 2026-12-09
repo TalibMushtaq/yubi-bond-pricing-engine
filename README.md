@@ -38,9 +38,21 @@ make run-local
 | `make lint` | Ruff checks over `src`, `tests` and `scripts` |
 | `make clean` | Remove Python/test caches |
 
-The CLI currently exposes `python -m bondengine.cli demo` and `--version`. Batch pricing is
-available through `price_batch` and `yield_batch`; single-bond flag commands and CSV batch
-output remain a known gap.
+The CLI exposes `python -m bondengine.cli demo`, `batch` and `--version`. Batch pricing reads
+bond term sheets plus either a separate quote file or quote columns on the same rows:
+
+```bash
+python -m bondengine.cli batch \
+  --input data/sample_bonds.csv \
+  --quotes data/sample_quotes.csv \
+  --settlement 2025-06-16 \
+  --workers 1
+```
+
+Each row is validated independently: bad rows are reported to stderr and skipped, while valid
+rows are priced in input order and written as CSV to stdout or `--output FILE`. The process
+exits `0` once the input is read, even when individual rows fail. Add `--mode fast` for the
+labeled float throughput path. `--workers` defaults to the CPU count capped at eight.
 
 ## Architecture flow
 
@@ -103,6 +115,6 @@ scripts/          golden-fixture generator and benchmark harness
   reference period. A policy is needed before enabling that combination.
 - Batch scaling plateaus above four workers on the current machine; process startup,
   pickling and memory overhead dominate.
-- The CLI single-bond flag commands and CSV batch output are not implemented; the library
-  APIs provide the same pricing and yield-solve functionality.
+- The CLI single-bond flag commands are not implemented; `batch` covers CSV/JSON pricing and
+  the library APIs remain available directly.
 - Demand elasticity is a market-demand illustration, not a substitute for bond risk.
