@@ -70,6 +70,9 @@ specification or an authoritative circular is silent; resolved items are unmarke
 | 2026-12-08 | Payment-date adjustment | Accrual dates stay unadjusted; coupons use `coupon_bdc`, the final flow uses `maturity_bdc` | Payment adjustment must never change the coupon amount. |
 | 2026-12-08 | `previous_next_coupon` boundary cases | Before the first coupon, previous is the issue date; on a coupon date it returns that date and the next coupon; at maturity it returns maturity twice | Gives zero accrued interest on a coupon date and a usable boundary for the first accrual period. |
 | 2026-12-08 | ACT/ACT ICMA schedule support | Quasi-coupon dates are generated from maturity, including one date on or before issue; long first stubs are split across reference periods | Keeps ICMA coupon amounts correct for regular, short and long first coupons. |
+| 2026-12-09 | Batch settlement source | `POST /batch` takes `settlement` on the request, or a `settlement` CSV column per row; a batch must resolve to exactly one date | The pricing core prices one settlement at a time, and a silent default date would misprice real input. |
+| 2026-12-09 | Risk compounding in the service | `RiskRequest` has no `compounding` field; risk always uses the bond's coupon compounding | The frozen core's `risk_measures` takes no compounding argument, so accepting one would be a silent no-op. |
+| 2026-12-09 | Batch payload cap for JSON bodies | The 1 MB cap is enforced on the raw body by the API middleware; the service enforces it on CSV bytes | The service never re-serializes a validated JSON batch just to measure it. |
 
 All reviewed assumptions are recorded above. Items marked `ASSUMPTION` or `LIMITATION` are
 documented policy choices; no unclassified verification items remain.
