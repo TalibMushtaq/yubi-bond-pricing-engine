@@ -79,6 +79,8 @@ function multiplyDec(leftText: string, rightText: string): string {
   const right = parts(rightText);
   const leftDigits = (left.int + left.frac).replace(/^0+/, "") || "0";
   const rightDigits = (right.int + right.frac).replace(/^0+/, "") || "0";
+  // Schoolbook digit multiplication: only single digits are handled as small
+  // integers; no financial decimal string is ever coerced to Number.
   const out = new Array<number>(leftDigits.length + rightDigits.length).fill(0);
 
   for (let i = leftDigits.length - 1; i >= 0; i -= 1) {
@@ -207,6 +209,7 @@ export function dv01Cue(
   const atLeast = (threshold: string) =>
     compareDecStr(scaled, multiplyDec(threshold, faceText)) >= 0;
 
+  // Marker position only; the band decision above is string-exact.
   const per100 = (Number(text) * 100) / Number(faceText);
   const positionPct = clampPct((per100 / 0.12) * 100);
   const prefix = `DV01 ${text} on face ${faceText}`;
