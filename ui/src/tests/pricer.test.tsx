@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -119,6 +119,14 @@ function callsTo(suffix: string): Call[] {
   return calls.filter((call) => call.url.endsWith(suffix));
 }
 
+function lastPriceCoupon(): unknown {
+  const priceCalls = callsTo("/price");
+  const bond = priceCalls[priceCalls.length - 1]?.body?.bond as
+    | Record<string, unknown>
+    | undefined;
+  return bond?.coupon_rate;
+}
+
 beforeEach(() => {
   // The page writes its form into the query string; a previous test must not
   // leak a mid-edit value into the next one.
@@ -146,7 +154,7 @@ describe("pricer request routing", () => {
     await waitFor(() => expect(callsTo("/price").length).toBeGreaterThan(0));
     const before = callsTo("/price").length;
 
-    const yieldField = screen.getByLabelText("Yield to maturity");
+    const yieldField = screen.getByLabelText("Yield to maturity (%)");
     await user.clear(yieldField);
     await user.type(yieldField, "-");
 
@@ -156,13 +164,33 @@ describe("pricer request routing", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("sends coupon_rate 0 when the bond is switched to zero-coupon", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await waitFor(() => expect(callsTo("/price").length).toBeGreaterThan(0));
+    expect(lastPriceCoupon()).toBe("0.065");
+
+    const frequency = screen.getByRole("group", { name: "Coupon frequency" });
+    await user.click(within(frequency).getByRole("button", { name: /None/ }));
+
+    await waitFor(() => expect(lastPriceCoupon()).toBe("0"));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/zero-coupon bonds must have coupon_rate 0/)).toBeNull();
+
+    // Switching back restores the coupon the user had before the detour.
+    await user.click(within(frequency).getByRole("button", { name: /Semi/ }));
+    await waitFor(() => expect(lastPriceCoupon()).toBe("0.065"));
+  });
+
   it("clears the banner when an empty clean price is abandoned for price mode", async () => {
     const user = userEvent.setup();
     render(<Page />);
 
     await waitFor(() => expect(callsTo("/price").length).toBeGreaterThan(0));
 
-    await user.click(screen.getByRole("button", { name: "Solve Yield" }));
+    await user.click(screen.getByRole("button", { name: "Price → Yield" }));
 
     // The prefilled clean price reaches /yield, which fails: that is the error
     // the old build left on screen.
@@ -176,7 +204,7 @@ describe("pricer request routing", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("button", { name: "Solve Price" }));
+    await user.click(screen.getByRole("button", { name: "Yield → Price" }));
 
     await waitFor(() => expect(callsTo("/price").length).toBeGreaterThan(1));
 

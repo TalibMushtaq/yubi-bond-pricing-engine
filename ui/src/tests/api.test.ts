@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { pricerInputsReady, useEngine } from "@/lib/api";
+import { bondFromForm, pricerInputsReady, useEngine } from "@/lib/api";
 import { priceSchema } from "@/lib/schemas";
 import { defaultForm } from "@/lib/urlState";
 import type { FormState } from "@/lib/urlState";
@@ -157,5 +157,25 @@ describe("pricerInputsReady", () => {
     expect(pricerInputsReady(form({ face: "" }))).toBe(false);
     expect(pricerInputsReady(form({ couponPercent: "" }))).toBe(false);
     expect(pricerInputsReady(form({ settlement: "" }))).toBe(false);
+  });
+});
+
+describe("bondFromForm", () => {
+  it("sends an exact zero coupon when frequency is 0", () => {
+    const bond = bondFromForm({
+      ...defaultForm,
+      frequency: "0",
+      couponPercent: "6.5",
+    });
+
+    expect(bond.coupon_rate).toBe("0");
+    expect(bond.frequency).toBe(0);
+  });
+
+  it("keeps the percent conversion for coupon-bearing bonds", () => {
+    expect(
+      bondFromForm({ ...defaultForm, frequency: "2", couponPercent: "6.5" })
+        .coupon_rate,
+    ).toBe("0.065");
   });
 });

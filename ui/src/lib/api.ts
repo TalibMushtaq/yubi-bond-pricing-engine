@@ -148,12 +148,19 @@ export function useEngine<T>({
   return state;
 }
 
-/** Build the wire bond object from the term-sheet form. */
+/**
+ * Build the wire bond object from the term-sheet form.
+ *
+ * A zero-coupon term sheet always posts an exact `"0"` coupon, even if the
+ * hidden coupon field still holds the rate the user last typed; the engine
+ * rejects any other value for frequency 0.
+ */
 export function bondFromForm(form: FormState): BondWire {
+  const zeroCoupon = form.frequency === "0";
   return {
     bond_id: form.bondId.trim() === "" ? "BASIS-WORKBENCH" : form.bondId,
     face: form.face,
-    coupon_rate: percentToDecimal(form.couponPercent || "0"),
+    coupon_rate: zeroCoupon ? "0" : percentToDecimal(form.couponPercent || "0"),
     frequency: Number(form.frequency),
     issue_date: form.issueDate,
     maturity_date: form.maturityDate,

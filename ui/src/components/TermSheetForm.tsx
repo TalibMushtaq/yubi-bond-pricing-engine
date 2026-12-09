@@ -248,30 +248,29 @@ export function TermSheetForm({
       </section>
 
       <section className="form-section">
-        <h2 className="form-section-title">Solve for</h2>
+        <h2 className="form-section-title">Calculation mode</h2>
         <div className="segmented" role="group" aria-label="Solve mode">
           <button
             type="button"
             aria-pressed={form.mode === "price"}
             onClick={() => onChange({ mode: "price" })}
           >
-            Solve Price
+            Yield → Price
           </button>
           <button
             type="button"
             aria-pressed={form.mode === "yield"}
             onClick={() => onChange({ mode: "yield" })}
           >
-            Solve Yield
+            Price → Yield
           </button>
         </div>
         {form.mode === "price" ? (
           <Field
             id="yieldPercent"
-            label="Yield to maturity"
+            label="Yield to maturity (%)"
             value={form.yieldPercent}
             onChange={(yieldPercent) => onChange({ yieldPercent })}
-            suffix="%"
             hint="yield"
             inputMode="decimal"
           />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Banner } from "@/components/Banner";
 import { ComparePanel } from "@/components/ComparePanel";
@@ -54,6 +54,9 @@ export default function Page() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [selectionNote, setSelectionNote] = useState<string | null>(null);
   const [health, setHealth] = useState<EngineHealth>("checking");
+  // Zero-coupon hides the coupon field; keep the last real rate so switching
+  // back to 1/2/4/12 does not leave the bond at 0%.
+  const lastCouponPercent = useRef<string>("");
 
   useEffect(() => {
     setForm(decodeState(window.location.search));
@@ -165,6 +168,22 @@ export default function Page() {
     (patch: Partial<FormState>) => {
       setForm((previous) => {
         const next = { ...previous, ...patch };
+
+        // Frequency 0 means zero-coupon: the engine requires an exact 0 coupon.
+        if (patch.frequency !== undefined && patch.frequency !== previous.frequency) {
+          if (next.frequency === "0") {
+            if (previous.frequency !== "0" && previous.couponPercent !== "0") {
+              lastCouponPercent.current = previous.couponPercent;
+            }
+            next.couponPercent = "0";
+          } else if (previous.frequency === "0") {
+            next.couponPercent =
+              lastCouponPercent.current === ""
+                ? next.couponPercent
+                : lastCouponPercent.current;
+          }
+        }
+
         if (patch.mode !== undefined && patch.mode !== previous.mode) {
           // Carry the last solved figure across so the new mode has an input.
           if (next.mode === "yield" && next.cleanPrice.trim() === "") {

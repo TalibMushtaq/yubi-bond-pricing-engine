@@ -107,7 +107,7 @@ describe("TermSheetForm", () => {
       "Issue date",
       "Maturity date",
       "Day count",
-      "Yield to maturity",
+      "Yield to maturity (%)",
       "Settlement date",
     ]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("TermSheetForm", () => {
     const user = userEvent.setup();
     render(<Harness />);
 
-    await user.click(screen.getByRole("button", { name: "Solve Yield" }));
+    await user.click(screen.getByRole("button", { name: "Price → Yield" }));
 
     expect(screen.getByLabelText("Clean price")).toBeInTheDocument();
     expect(screen.queryByLabelText("Yield to maturity")).not.toBeInTheDocument();
