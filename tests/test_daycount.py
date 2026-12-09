@@ -68,6 +68,15 @@ def test_thirty_360_variants_differ_on_a_february_month_end() -> None:
     assert day_count_days(start, end, DayCount.THIRTY_E_360) == 181
 
 
+def test_thirty_e_360_does_not_cap_leap_february() -> None:
+    """Unlike 30/360 US, 30E/360 has no February adjustment and can exceed 360."""
+    start = date(2023, 2, 28)
+    end = date(2024, 2, 29)
+
+    assert day_count_days(start, end, DayCount.THIRTY_E_360) == 361
+    assert year_fraction(start, end, DayCount.THIRTY_E_360) == expected_fraction(361, 360)
+
+
 @pytest.mark.parametrize(
     "convention",
     [

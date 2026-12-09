@@ -1,6 +1,6 @@
 Submission Header: Problem 1 - High-Precision Bond Pricing Engine
 Candidate Name: Talib Mushtaq Dar
-Institution & Roll Identifier: Alva's Institute of Engineering and Technology | TODO(owner)
+Institution & Roll Identifier: Alva's Institute of Engineering and Technology | TODO(owner: roll number)
 GitHub Repository Link: TODO(owner)
 Target Commit Hash: TODO(owner)
 
@@ -38,7 +38,7 @@ derivatives. Batch uses chunked process pools and index-based reassembly; the op
 fast path is clearly labeled.
 
 5. Invariants, Concurrency & Edge Conditions
-362 automated tests cover yield/price round trips within 1e-10, monotonic prices, par
+377 automated tests cover yield/price round trips within 1e-10, monotonic prices, par
 identity, zero-coupon closed form, clean/dirty identity and accrued bounds,
 convexity/tangent behavior, duration/DV01 bump checks, cash-flow conservation and schedule
 ordering. Batch results are identical across worker counts and chunk sizes, preserving
@@ -64,6 +64,14 @@ workers, shared-memory ladders and vectorized fast paths. Zero-coupon ICMA is in
 unsupported until a reference period is defined.
 
 8. AI Assistance Audit Log
-Tools used: an AI coding agent (OpenCode) for planning, implementation, tests and
-documentation. TODO(owner): replace with at least one real flawed-AI example, its diagnosis
-and fix. Do not submit with this placeholder.
+Tools used: an AI coding agent (OpenCode) for planning, implementation, tests and documentation.
+Example A (SEBI leap-year denominator): commit 5b4d9c1 used February 29 in each individual
+accrual period, producing inconsistent denominators for the two halves of the 2016 leap
+coupon year. Commit 80feee2 corrected this by anchoring coupon years to the issue date; tests
+now enforce 182/366 and 184/366 and 29-Feb anchors. Diagnosis: the rule is per coupon year,
+not per accrual period.
+Example B (yield solver robustness): commit 03e121b used a fixed 5.0 upper yield bound and
+failed for high-yield short-duration bonds. Commit 1e34f77 added geometric bracket expansion
+to a 1000 cap, cash-flow ladder reuse, shrinking brackets and stronger convergence checks.
+Diagnosis: fixed brackets are not robust; expansion plus bisection fallback is.
+TODO(owner): confirm this factual draft and add any personal attestation required.

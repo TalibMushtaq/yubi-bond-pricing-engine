@@ -33,6 +33,15 @@ def _validate_batch_args(workers: int | None, chunk: int) -> None:
         raise ValueError("workers must be positive or None")
 
 
+def _validate_yields(yields: Sequence[Decimal]) -> None:
+    """Validate every yield once at the public batch boundary."""
+    for yield_rate in yields:
+        if not isinstance(yield_rate, Decimal):
+            raise TypeError("yields must be Decimal values")
+        if yield_rate <= -1:
+            raise ValueError("yield must be greater than -1")
+
+
 def _resolve_workers(workers: int | None, task_count: int) -> int:
     """Clamp the worker count to the available chunks."""
     if workers is None:
@@ -59,8 +68,8 @@ def _price_from_yield_fast(
     """Non-exact float discounting for throughput only.
 
     The cash-flow ladder is exact, but discounting uses binary floats and is
-    therefore clearly non-exact. Results must be checked against the exact
-    path before use in any money calculation.
+    therefore clearly non-exact. Callers must pass a Decimal yield greater than
+    -1; ``price_batch`` validates the batch once at its public boundary.
     """
     m = compounding_frequency(bond, None)
     ladder = cash_flow_ladder(bond, settlement, m)
@@ -148,13 +157,16 @@ def price_batch(
 
     ``workers=None`` uses up to 8 CPUs; ``chunk`` controls task size.
     ``exact=True`` uses Decimal money math. ``exact=False`` selects the
-    clearly-labeled float fast path for throughput comparisons only.
+    clearly-labeled float fast path for throughput comparisons only. Both
+    paths validate yields once at this public boundary; the fast path's only
+    deliberate difference is binary-float discounting.
     """
     _validate_batch_args(workers, chunk)
     if len(bonds) != len(yields):
         raise ValueError("bonds and yields must have the same length")
     if not bonds:
         return []
+    _validate_yields(yields)
 
     entries = list(zip(bonds, yields, strict=True))
     tasks = [

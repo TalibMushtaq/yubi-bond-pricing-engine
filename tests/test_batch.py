@@ -147,6 +147,52 @@ def test_mismatched_lengths_are_rejected() -> None:
         yield_batch(bonds, SETTLEMENT, yields[:-1])
 
 
+@pytest.mark.parametrize("exact", [True, False])
+@pytest.mark.parametrize("bad_yield", [0.07, True, 1])
+def test_price_batch_rejects_non_decimal_yields(
+    exact: bool,
+    bad_yield: object,
+) -> None:
+    """Both exact and fast paths reject float, bool and int yields."""
+    bonds, _ = sample_inputs()
+    with pytest.raises(TypeError):
+        price_batch(
+            [bonds[0]],
+            SETTLEMENT,
+            [bad_yield],  # type: ignore[list-item]
+            workers=1,
+            exact=exact,
+        )
+
+
+@pytest.mark.parametrize("exact", [True, False])
+@pytest.mark.parametrize("bad_yield", [Decimal("-1"), Decimal("-1.5")])
+def test_price_batch_rejects_yield_at_or_below_minus_one(
+    exact: bool,
+    bad_yield: Decimal,
+) -> None:
+    """Both exact and fast paths enforce the yield domain."""
+    bonds, _ = sample_inputs()
+    with pytest.raises(ValueError, match="greater than -1"):
+        price_batch([bonds[0]], SETTLEMENT, [bad_yield], workers=1, exact=exact)
+
+
+@pytest.mark.parametrize("yield_rate", [Decimal("-0.999"), Decimal("0.5")])
+def test_fast_path_accepts_valid_boundary_yields(yield_rate: Decimal) -> None:
+    """Valid boundary yields still price on the fast path."""
+    bonds, _ = sample_inputs()
+    results = price_batch(
+        [bonds[0]],
+        SETTLEMENT,
+        [yield_rate],
+        workers=1,
+        exact=False,
+    )
+
+    assert len(results) == 1
+    assert results[0].dirty_price > 0
+
+
 @pytest.mark.parametrize(("workers", "chunk"), [(0, 10), (-1, 10), (2, 0), (2, -5)])
 def test_invalid_workers_or_chunk_are_rejected(workers: int, chunk: int) -> None:
     """Worker and chunk counts must be positive."""

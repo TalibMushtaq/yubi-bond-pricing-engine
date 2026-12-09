@@ -97,8 +97,16 @@ class ElasticityFit:
             )
 
     def revenue_at(self, price: Decimal) -> Decimal:
-        """Return P * fitted Q(P)."""
-        return price * self.quantity_at(price)
+        """Return P * fitted Q(P) at the module's 40-digit precision."""
+        if not isinstance(price, Decimal):
+            raise TypeError("price must be a Decimal")
+        if price <= 0:
+            raise ValueError("price must be positive")
+        quantity = self.quantity_at(price)
+        with localcontext() as context:
+            context.prec = _PRECISION
+            context.rounding = ROUND_HALF_EVEN
+            return price * quantity
 
     @property
     def classification(self) -> str:

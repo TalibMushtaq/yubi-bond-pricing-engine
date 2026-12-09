@@ -10,7 +10,11 @@ from pydantic import ValidationError
 
 from bondengine.calendar import WeekendCalendar
 from bondengine.daycount import year_fraction
-from bondengine.errors import NoConvergenceError, SettlementOutOfRangeError
+from bondengine.errors import (
+    NoConvergenceError,
+    SettlementOutOfRangeError,
+    UnsupportedConventionError,
+)
 from bondengine.models import Bond, DayCount
 from bondengine.pricing import accrued_interest, price_from_yield
 from bondengine.risk import risk_measures
@@ -175,6 +179,20 @@ def test_zero_coupon_price_and_yield() -> None:
 
     assert result.accrued_interest == Decimal("0")
     assert abs(solved - yield_rate) <= Decimal("1e-10")
+
+
+def test_zero_coupon_icma_is_unsupported() -> None:
+    """Zero-coupon ICMA is explicitly unsupported: it needs a coupon reference."""
+    bond = make_bond(
+        frequency=0,
+        coupon_rate=Decimal("0"),
+        issue_date=date(2024, 1, 15),
+        maturity_date=date(2026, 1, 15),
+        day_count=DayCount.ACT_ACT_ICMA,
+    )
+
+    with pytest.raises(UnsupportedConventionError, match="ICMA"):
+        price_from_yield(bond, date(2025, 6, 16), Decimal("0.07"))
 
 
 def test_high_near_zero_and_negative_yields() -> None:

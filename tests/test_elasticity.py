@@ -140,6 +140,37 @@ def test_revenue_direction_depends_on_elasticity() -> None:
     assert inelastic.revenue_at(Decimal("110")) > inelastic.revenue_at(Decimal("100"))
 
 
+def test_revenue_at_uses_engine_precision_and_validates() -> None:
+    """Revenue multiplies inside 40 digits and rejects bad prices."""
+    fit = ElasticityFit(
+        elasticity=Decimal("-0.5"),
+        reference_price=Decimal("100"),
+        reference_quantity=Decimal("1234567890123456789012345678901234567890"),
+        r_squared=Decimal("1"),
+    )
+    price = Decimal("123.456789012345678901234567890123456789")
+
+    with localcontext() as context:
+        context.prec = PRECISION
+        expected = price * fit.quantity_at(price)
+    with localcontext() as context:
+        context.prec = 28
+        rounded = price * fit.quantity_at(price)
+
+    actual = fit.revenue_at(price)
+
+    assert actual == expected
+    assert actual != rounded
+    with pytest.raises(TypeError):
+        fit.revenue_at(0.0)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        fit.revenue_at(True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        fit.revenue_at(Decimal("0"))
+    with pytest.raises(ValueError):
+        fit.revenue_at(Decimal("-1"))
+
+
 @pytest.mark.parametrize(
     ("elasticity", "label"),
     [
