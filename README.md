@@ -6,8 +6,9 @@ Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime n
 > Status: engine under construction. Validated models, typed errors, day-count conventions,
 > calendars, coupon schedules, yield-to-price/accrued-interest, price-to-yield, risk,
 > market-data loaders, synthetic sample data, the CLI demo, golden-fixture parity,
-> Hypothesis invariants, explicit edge cases, deterministic batch pricing and the benchmark
-> harness are in place; the elasticity model is added later.
+> Hypothesis invariants, explicit edge cases, deterministic batch pricing, the benchmark
+> harness and the secondary demand-elasticity model are in place; final documentation and
+> submission are still to come.
 
 ## Quick start
 
@@ -59,4 +60,5 @@ domain models, typed errors, all seven day-count conventions, business-day calen
 coupon-schedule generation, yield-to-price/accrued-interest calculations, the
 Newton/bisection price-to-yield solver, analytic risk measures, market-data loaders, synthetic
 sample data, the end-to-end CLI demo, golden-fixture parity tests, Hypothesis invariants,
-explicit edge-case tests, deterministic batch pricing and the benchmark harness.
+explicit edge-case tests, deterministic batch pricing, the benchmark harness and the secondary
+demand-elasticity model.

@@ -11,6 +11,11 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from bondengine import __version__
+from bondengine.elasticity import (
+    arc_elasticity,
+    classify_elasticity,
+    fit_constant_elasticity,
+)
 from bondengine.errors import BondEngineError, InvalidTermSheetError
 from bondengine.market_data import load_bonds, load_demand, load_quotes
 from bondengine.models import Bond, PriceResult, Quote, RiskResult
@@ -181,6 +186,46 @@ def _mini_benchmark(rows: list[_DemoRow], settlement: date) -> None:
     )
 
 
+def _print_elasticity_demo(
+    demand: list[tuple[Decimal, Decimal]],
+) -> bool:
+    """Print the secondary demand-elasticity demonstration."""
+    print()
+    print("DEMAND ELASTICITY (secondary market-demand model)")
+    if len(demand) < 2:
+        print("FAIL: at least two demand observations are required")
+        return False
+
+    arcs = arc_elasticity(demand)
+    fit = fit_constant_elasticity(demand)
+    print("Arc elasticity between consecutive observations:")
+    for (price1, _), (price2, _), value in zip(
+        demand, demand[1:], arcs, strict=False
+    ):
+        print(
+            f"  P {_fmt(price1, 2)} -> {_fmt(price2, 2)}: "
+            f"{_fmt(value, 4)} ({classify_elasticity(value)})"
+        )
+
+    print("Constant-elasticity fit Q = Q0 * (P/P0)^epsilon:")
+    print(
+        f"  P0={_fmt(fit.reference_price, 2)} "
+        f"Q0={_fmt(fit.reference_quantity, 2)} "
+        f"epsilon={_fmt(fit.elasticity, 4)} "
+        f"R^2={_fmt(fit.r_squared, 4)}"
+    )
+    print(f"  classification: {fit.classification}")
+    print(f"  revenue at P0: {_fmt(fit.revenue_at(fit.reference_price), 2)}")
+    print(
+        f"  revenue at last price: "
+        f"{_fmt(fit.revenue_at(demand[-1][0]), 2)}"
+    )
+
+    passed = all(value < 0 for value in arcs) and fit.elasticity < 0
+    print(f"{'PASS' if passed else 'FAIL'}: demand elasticity signs")
+    return passed
+
+
 def _run_demo(data_dir: Path = _DATA_DIR) -> int:
     """Run the end-to-end sample-data demo."""
     try:
@@ -211,12 +256,13 @@ def _run_demo(data_dir: Path = _DATA_DIR) -> int:
     _print_risk(rows)
     passed = _run_invariants(rows, _DEMO_SETTLEMENT)
     _mini_benchmark(rows, _DEMO_SETTLEMENT)
-    print()
-    print(
-        f"Demand observations: {len(demand)} "
-        "(elasticity model pending)"
-    )
-    return 0 if passed else 1
+    try:
+        elasticity_ok = _print_elasticity_demo(demand)
+    except (TypeError, ValueError) as exc:
+        print()
+        print(f"FAIL: demand elasticity: {exc}")
+        elasticity_ok = False
+    return 0 if passed and elasticity_ok else 1
 
 
 def build_parser() -> argparse.ArgumentParser:

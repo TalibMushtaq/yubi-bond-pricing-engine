@@ -36,5 +36,6 @@ def test_cli_demo_boots(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["demo"]) == 0
     output = capsys.readouterr().out
     assert "Yubi Bond Pricing Demo" in output
+    assert "DEMAND ELASTICITY" in output
     assert "PASS" in output
     assert "FAIL" not in output
