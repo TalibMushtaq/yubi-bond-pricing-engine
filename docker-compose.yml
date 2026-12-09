@@ -1,0 +1,37 @@
+services:
+  engine:
+    build:
+      context: .
+      target: runtime
+    image: yubi-bond
+    command:
+      ["python", "-m", "uvicorn", "bondengine.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      PYTHONPATH: /app/src
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    networks:
+      - par
+
+  ui:
+    build:
+      context: ./ui
+    image: par-ui
+    ports:
+      - "3000:3000"
+    environment:
+      ENGINE_URL: http://engine:8000
+    depends_on:
+      engine:
+        condition: service_healthy
+    networks:
+      - par
+
+networks:
+  par:
+    driver: bridge

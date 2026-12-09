@@ -2,7 +2,7 @@ IMAGE ?= yubi-bond
 TEST_IMAGE ?= yubi-bond-test
 PYTHON ?= python3
 
-.PHONY: run run-local test test-local bench bench-full lint clean
+.PHONY: run run-local test test-local bench bench-full lint clean api mcp ui smoke-ui
 
 run:
 	docker build --target runtime -t $(IMAGE) .
@@ -26,6 +26,18 @@ bench-full:
 
 lint:
 	$(PYTHON) -m ruff check src tests scripts
+
+api:
+	PYTHONPATH=src $(PYTHON) -m uvicorn bondengine.api:app --host 127.0.0.1 --port 8000
+
+mcp:
+	PYTHONPATH=src $(PYTHON) -m bondengine.mcp_server
+
+ui:
+	docker compose up --build
+
+smoke-ui:
+	./scripts/smoke_ui.sh
 
 clean:
 	rm -rf .pytest_cache .hypothesis .ruff_cache htmlcov
