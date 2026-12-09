@@ -73,6 +73,7 @@ specification or an authoritative circular is silent; resolved items are unmarke
 | 2026-12-09 | Batch settlement source | `POST /batch` takes `settlement` on the request, or a `settlement` CSV column per row; a batch must resolve to exactly one date | The pricing core prices one settlement at a time, and a silent default date would misprice real input. |
 | 2026-12-09 | Risk compounding in the service | `RiskRequest` has no `compounding` field; risk always uses the bond's coupon compounding | The frozen core's `risk_measures` takes no compounding argument, so accepting one would be a silent no-op. |
 | 2026-12-09 | Batch payload cap for JSON bodies | The 1 MB cap is enforced on the raw body by the API middleware; the service enforces it on CSV bytes | The service never re-serializes a validated JSON batch just to measure it. |
+| 2026-12-09 | Decimal text length cap | 60 characters, not 40 | The engine emits up to 40 significant digits, so a clean price is about 42 characters; `/yield` must accept the exact string `/price` returned or the documented round trip fails. |
 
 All reviewed assumptions are recorded above. Items marked `ASSUMPTION` or `LIMITATION` are
 documented policy choices; no unclassified verification items remain.
