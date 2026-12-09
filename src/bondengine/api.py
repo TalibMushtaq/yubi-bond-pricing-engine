@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import date
+from pathlib import Path
 from time import perf_counter_ns
 from typing import Any
 
@@ -42,8 +44,26 @@ __all__ = ["MAX_BODY_BYTES", "app"]
 
 logger = logging.getLogger("bondengine.api")
 
-MAX_BODY_BYTES = 1_048_576
+_DEFAULT_MAX_BODY_BYTES = 5_242_880
+_TRUE_FLAGS = {"1", "true", "yes", "on"}
+_FALSE_FLAGS = {"0", "false", "no", "off"}
+
+
+def _configured_max_body_bytes() -> int:
+    """Read the body cap from ``BONDENGINE_MAX_BATCH_BYTES`` at import time."""
+    raw = os.environ.get("BONDENGINE_MAX_BATCH_BYTES", "").strip()
+    if not raw:
+        return _DEFAULT_MAX_BODY_BYTES
+    try:
+        value = int(raw)
+    except ValueError:
+        return _DEFAULT_MAX_BODY_BYTES
+    return value if value > 0 else _DEFAULT_MAX_BODY_BYTES
+
+
+MAX_BODY_BYTES = _configured_max_body_bytes()
 _MILLISECONDS_PER_NANOSECOND = 1_000_000
+_SAMPLE_PORTFOLIO = Path(__file__).resolve().parents[2] / "data" / "sample_portfolio.csv"
 
 
 class _BodyTooLarge(Exception):
@@ -221,6 +241,64 @@ def _form_text(form, name: str) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+def _bool_flag(value: str | None, *, default: bool, field: str) -> bool:
+    """Parse a boolean flag, rejecting anything ambiguous."""
+    if value is None or not value.strip():
+        return default
+    text = value.strip().lower()
+    if text in _TRUE_FLAGS:
+        return True
+    if text in _FALSE_FLAGS:
+        return False
+    raise ServiceError(
+        "bad_request",
+        f"{field} must be true or false.",
+        field=field,
+    )
+
+
+def _mode_flag(value: str | None, *, default: str = "exact") -> str:
+    """Parse the pricing mode flag."""
+    if value is None or not value.strip():
+        return default
+    text = value.strip().lower()
+    if text not in {"exact", "fast"}:
+        raise ServiceError(
+            "bad_request",
+            "mode must be exact or fast.",
+            field="mode",
+        )
+    return text
+
+
+def _date_flag(value: str | None, *, field: str = "settlement") -> date | None:
+    """Parse an optional ISO date flag."""
+    if value is None or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise ServiceError(
+            "bad_request",
+            f"{field} must be an ISO date (YYYY-MM-DD).",
+            field=field,
+        ) from exc
+
+
+def _batch_options(request: Request) -> dict[str, Any]:
+    """Read the query-string batch flags shared by the CSV and JSON paths."""
+    params = request.query_params
+    return {
+        "settlement": _date_flag(params.get("settlement")),
+        "include_risk": _bool_flag(
+            params.get("include_risk"),
+            default=False,
+            field="include_risk",
+        ),
+        "exact": _mode_flag(params.get("mode")) == "exact",
+    }
+
+
 async def _batch_from_multipart(request: Request) -> BatchResponse:
     """Read a multipart CSV upload and price it off the event loop."""
     form = await request.form()
@@ -228,22 +306,23 @@ async def _batch_from_multipart(request: Request) -> BatchResponse:
     if upload is None or isinstance(upload, str):
         raise ServiceError("bad_request", "Attach the batch CSV as the 'file' field.")
     raw = await upload.read()
+
+    options = _batch_options(request)
     settlement_text = _form_text(form, "settlement")
-    settlement: date | None = None
     if settlement_text is not None:
-        try:
-            settlement = date.fromisoformat(settlement_text)
-        except ValueError as exc:
-            raise ServiceError(
-                "bad_request",
-                "settlement must be an ISO date (YYYY-MM-DD).",
-                field="settlement",
-            ) from exc
-    return await run_in_threadpool(
-        service.price_batch,
-        raw,
-        settlement=settlement,
-    )
+        options["settlement"] = _date_flag(settlement_text)
+    include_risk = _form_text(form, "include_risk")
+    if include_risk is not None:
+        options["include_risk"] = _bool_flag(
+            include_risk,
+            default=False,
+            field="include_risk",
+        )
+    mode = _form_text(form, "mode")
+    if mode is not None:
+        options["exact"] = _mode_flag(mode) == "exact"
+
+    return await run_in_threadpool(service.price_batch, raw, **options)
 
 
 async def _batch_from_json(request: Request) -> BatchResponse:
@@ -252,11 +331,17 @@ async def _batch_from_json(request: Request) -> BatchResponse:
         payload = BatchRequest.model_validate(await request.json())
     except json.JSONDecodeError as exc:
         raise ServiceError("bad_request", "Malformed JSON body.") from exc
-    return await run_in_threadpool(
-        service.price_batch,
-        payload.rows,
-        settlement=payload.settlement,
-    )
+
+    options = _batch_options(request)
+    fields = payload.model_fields_set
+    if "settlement" in fields:
+        options["settlement"] = payload.settlement
+    if "include_risk" in fields:
+        options["include_risk"] = payload.include_risk
+    if "mode" in fields:
+        options["exact"] = payload.mode == "exact"
+
+    return await run_in_threadpool(service.price_batch, payload.rows, **options)
 
 
 @app.post("/batch", response_model=BatchResponse)
@@ -273,6 +358,25 @@ async def batch(request: Request) -> BatchResponse:
     raise ServiceError(
         "bad_request",
         "Send the batch as multipart/form-data CSV or application/json rows.",
+    )
+
+
+@app.get("/sample-portfolio")
+def sample_portfolio() -> Response:
+    """Serve the bundled sample portfolio CSV for one-click review demos."""
+    try:
+        text = _SAMPLE_PORTFOLIO.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ServiceError(
+            "internal_error",
+            "The sample portfolio is unavailable.",
+        ) from exc
+    return Response(
+        content=text,
+        media_type="text/csv",
+        headers={
+            "content-disposition": 'attachment; filename="sample_portfolio.csv"',
+        },
     )
 
 
@@ -293,6 +397,7 @@ def root() -> Response:
                 "/curve",
                 "/schedule",
                 "/batch",
+                "/sample-portfolio",
             ],
         }
     )

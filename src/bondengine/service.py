@@ -17,7 +17,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal, localcontext
 from functools import lru_cache
 from time import perf_counter_ns
 from typing import Any
@@ -35,6 +35,7 @@ from bondengine.dto import (
     BatchItem,
     BatchResponse,
     BatchRow,
+    BatchRowResult,
     BatchTotals,
     BondRequest,
     ConventionOption,
@@ -58,7 +59,7 @@ from bondengine.dto import (
     service_error_from_exception,
 )
 from bondengine.errors import BondEngineError
-from bondengine.models import BDC, Bond, CashFlow, DayCount, PriceResult
+from bondengine.models import BDC, Bond, CashFlow, DayCount, PriceResult, RiskResult
 
 __all__ = [
     "DEFAULT_MAX_BATCH",
@@ -74,10 +75,11 @@ __all__ = [
     "yield_from_price",
 ]
 
-DEFAULT_MAX_BATCH = 500
-MAX_BATCH_BYTES = 1_048_576
+DEFAULT_MAX_BATCH = 5000
+MAX_BATCH_BYTES = 5_242_880
 MAX_CURVE_POINTS = 500
 YIELD_FLOOR = Decimal("-1")
+_PRECISION = 40
 _ONE_MILLISECOND = Decimal("0.001")
 _NANOSECONDS_PER_MILLISECOND = Decimal(1_000_000)
 _BOND_ID_RE = re.compile(BOND_ID_PATTERN)
@@ -416,7 +418,7 @@ def price_curve(request: CurveRequest) -> CurveResponse:
 
 
 def _max_batch_rows() -> int:
-    """Read the row cap from ``BONDENGINE_MAX_BATCH``, defaulting to 500."""
+    """Read the row cap from ``BONDENGINE_MAX_BATCH``, defaulting to 5000."""
     raw = os.environ.get("BONDENGINE_MAX_BATCH", "").strip()
     if not raw:
         return DEFAULT_MAX_BATCH
@@ -429,6 +431,26 @@ def _max_batch_rows() -> int:
         ) from exc
     if value < 1:
         raise ServiceError("internal_error", "BONDENGINE_MAX_BATCH must be positive.")
+    return value
+
+
+def _max_batch_bytes() -> int:
+    """Read the byte cap from ``BONDENGINE_MAX_BATCH_BYTES``, defaulting to 5 MB."""
+    raw = os.environ.get("BONDENGINE_MAX_BATCH_BYTES", "").strip()
+    if not raw:
+        return MAX_BATCH_BYTES
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ServiceError(
+            "internal_error",
+            "BONDENGINE_MAX_BATCH_BYTES must be an integer.",
+        ) from exc
+    if value < 1:
+        raise ServiceError(
+            "internal_error",
+            "BONDENGINE_MAX_BATCH_BYTES must be positive.",
+        )
     return value
 
 
@@ -521,23 +543,102 @@ def _price_rows(
     bonds: Sequence[Bond],
     settlement: date,
     yields: Sequence[Decimal],
+    *,
+    exact: bool,
 ) -> list[PriceResult | ServiceError]:
     """Price valid rows, falling back to one-at-a-time when the pool fails."""
     workers = min(4, os.cpu_count() or 1)
     try:
         return list(
-            core_batch.price_batch(bonds, settlement, yields, workers=workers)
+            core_batch.price_batch(
+                bonds,
+                settlement,
+                yields,
+                workers=workers,
+                exact=exact,
+            )
         )
     except (BondEngineError, ArithmeticError, TypeError, ValueError):
         results: list[PriceResult | ServiceError] = []
         for bond, yield_rate in zip(bonds, yields, strict=True):
             try:
-                results.append(
-                    core_pricing.price_from_yield(bond, settlement, yield_rate)
+                priced = core_batch.price_batch(
+                    [bond],
+                    settlement,
+                    [yield_rate],
+                    workers=1,
+                    exact=exact,
                 )
             except (BondEngineError, ArithmeticError, TypeError, ValueError) as exc:
                 results.append(service_error_from_exception(exc))
+            else:
+                results.append(priced[0])
         return results
+
+
+def _batch_row_result(
+    bond: Bond,
+    result: PriceResult,
+    risk: RiskResult | None,
+) -> BatchRowResult:
+    """Flatten one priced row, including risk measures only when requested."""
+    return BatchRowResult(
+        bond_id=result.bond_id,
+        settlement=result.settlement,
+        coupon_rate=bond.coupon_rate,
+        maturity_date=bond.maturity_date,
+        day_count=bond.day_count,
+        yield_rate=result.yield_rate,
+        clean_price=result.clean_price,
+        accrued_interest=result.accrued_interest,
+        dirty_price=result.dirty_price,
+        face=bond.face,
+        frequency=bond.frequency,
+        issue_date=bond.issue_date,
+        coupon_bdc=bond.coupon_bdc,
+        maturity_bdc=bond.maturity_bdc,
+        first_coupon_date=bond.first_coupon_date,
+        end_of_month=bond.end_of_month,
+        redemption=bond.redemption,
+        modified_duration=None if risk is None else risk.modified_duration,
+        convexity=None if risk is None else risk.convexity,
+        dv01=None if risk is None else risk.dv01,
+    )
+
+
+def _portfolio_summary(rows: Sequence[BatchRow]) -> dict[str, Any]:
+    """Summarise priced rows with Decimal arithmetic; prices compare against face."""
+    priced = [row.result for row in rows if row.result is not None]
+    if not priced:
+        return {
+            "min_clean_price": None,
+            "max_clean_price": None,
+            "avg_clean_price": None,
+            "avg_yield": None,
+            "discount_count": 0,
+            "par_count": 0,
+            "premium_count": 0,
+        }
+
+    with localcontext() as context:
+        context.prec = _PRECISION
+        count = Decimal(len(priced))
+        clean_total = sum((row.clean_price for row in priced), Decimal("0"))
+        yield_total = sum((row.yield_rate for row in priced), Decimal("0"))
+        average_clean = clean_total / count
+        average_yield = yield_total / count
+
+    discount = sum(1 for row in priced if row.clean_price < row.face)
+    premium = sum(1 for row in priced if row.clean_price > row.face)
+    return {
+        "min_clean_price": min(row.clean_price for row in priced),
+        "max_clean_price": max(row.clean_price for row in priced),
+        "avg_clean_price": average_clean,
+        "avg_yield": average_yield,
+        "discount_count": discount,
+        "par_count": len(priced) - discount - premium,
+        "premium_count": premium,
+    }
 
 
 def _milliseconds(nanoseconds: int) -> Decimal:
@@ -553,30 +654,35 @@ def price_batch(
     *,
     settlement: date | None = None,
     max_rows: int | None = None,
+    include_risk: bool = False,
+    exact: bool = True,
 ) -> BatchResponse:
     """Price a batch, isolating bad rows and preserving input order.
 
     ``settlement`` applies to every row that does not carry its own; the batch
     must resolve to exactly one settlement date because the core batch helper
-    prices one settlement at a time.
+    prices one settlement at a time. ``include_risk`` adds modified duration,
+    convexity and DV01 per priced row. ``exact=False`` selects the labeled float
+    throughput path.
     """
     started = perf_counter_ns()
     limit = _max_batch_rows() if max_rows is None else max_rows
+    byte_limit = _max_batch_bytes()
 
     if isinstance(items_or_csv, (bytes, bytearray)):
         raw = bytes(items_or_csv)
-        if len(raw) > MAX_BATCH_BYTES:
+        if len(raw) > byte_limit:
             raise ServiceError(
                 "batch_too_large",
-                f"Batch payload is {len(raw)} bytes; the limit is {MAX_BATCH_BYTES}.",
+                f"Batch payload is {len(raw)} bytes; the limit is {byte_limit}.",
             )
         entries = _batch_items_from_csv(raw)
     elif isinstance(items_or_csv, str):
         raw = items_or_csv.encode("utf-8")
-        if len(raw) > MAX_BATCH_BYTES:
+        if len(raw) > byte_limit:
             raise ServiceError(
                 "batch_too_large",
-                f"Batch payload is {len(raw)} bytes; the limit is {MAX_BATCH_BYTES}.",
+                f"Batch payload is {len(raw)} bytes; the limit is {byte_limit}.",
             )
         entries = _batch_items_from_csv(raw)
     else:
@@ -620,11 +726,14 @@ def price_batch(
             "All batch rows must share one settlement date.",
         )
     batch_settlement = next(iter(settlements), None)
-    if entries and batch_settlement is None:
-        raise ServiceError(
-            "bad_request",
-            "settlement is required: pass it with the request or add a settlement column.",
-        )
+    # A batch made only of invalid rows still returns its row errors; settlement
+    # is only needed when there is at least one row to price.
+    if any(isinstance(entry.item, BatchItem) for entry in entries):
+        if batch_settlement is None:
+            raise ServiceError(
+                "bad_request",
+                "settlement is required: pass it with the request or add a settlement column.",
+            )
 
     rows: list[BatchRow] = []
     bonds: list[Bond] = []
@@ -660,8 +769,19 @@ def price_batch(
         rows.append(BatchRow(index=index, bond_id=bond.bond_id, ok=True))
 
     if bonds and batch_settlement is not None:
-        results = _price_rows(bonds, batch_settlement, yields)
-        for position, bond, result in zip(positions, bonds, results, strict=True):
+        results = _price_rows(
+            bonds,
+            batch_settlement,
+            yields,
+            exact=exact,
+        )
+        for position, bond, yield_rate, result in zip(
+            positions,
+            bonds,
+            yields,
+            results,
+            strict=True,
+        ):
             if isinstance(result, ServiceError):
                 rows[position] = BatchRow(
                     index=rows[position].index,
@@ -669,13 +789,28 @@ def price_batch(
                     ok=False,
                     error=result.detail(),
                 )
-            else:
-                rows[position] = BatchRow(
-                    index=rows[position].index,
-                    bond_id=bond.bond_id,
-                    ok=True,
-                    result=_price_response(result, bond),
-                )
+                continue
+
+            risk: RiskResult | None = None
+            if include_risk:
+                try:
+                    risk = core_risk.risk_measures(bond, batch_settlement, yield_rate)
+                except (BondEngineError, ArithmeticError, TypeError, ValueError) as exc:
+                    error = service_error_from_exception(exc)
+                    rows[position] = BatchRow(
+                        index=rows[position].index,
+                        bond_id=bond.bond_id,
+                        ok=False,
+                        error=error.detail(),
+                    )
+                    continue
+
+            rows[position] = BatchRow(
+                index=rows[position].index,
+                bond_id=bond.bond_id,
+                ok=True,
+                result=_batch_row_result(bond, result, risk),
+            )
 
     ok_count = sum(1 for row in rows if row.ok)
     return BatchResponse(
@@ -685,5 +820,6 @@ def price_batch(
             ok=ok_count,
             errors=len(rows) - ok_count,
             engine_ms=_milliseconds(perf_counter_ns() - started),
+            **_portfolio_summary(rows),
         ),
     )

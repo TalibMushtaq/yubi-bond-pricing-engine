@@ -176,12 +176,10 @@ def test_batch_multipart_csv_prices_valid_rows() -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert body["totals"] == {
-        "rows": 4,
-        "ok": 2,
-        "errors": 2,
-        "engine_ms": body["totals"]["engine_ms"],
-    }
+    assert body["totals"]["rows"] == 4
+    assert body["totals"]["ok"] == 2
+    assert body["totals"]["errors"] == 2
+    assert "engine_ms" in body["totals"]
     assert [row["index"] for row in body["rows"] if not row["ok"]] == [2, 4]
     assert body["rows"][1]["error"]["code"] == "invalid_term_sheet"
     assert body["rows"][1]["bond_id"] == "BAD-COUPON"
@@ -331,9 +329,10 @@ def test_oversized_body_is_413() -> None:
     assert response.json()["error"]["code"] == "batch_too_large"
 
 
-def test_too_many_batch_rows_is_413() -> None:
-    """The service row cap surfaces as a 413."""
-    rows = [{"bond": BOND, "yield": "0.071"} for _ in range(501)]
+def test_too_many_batch_rows_is_413(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The service row cap surfaces as a 413 and is configurable."""
+    monkeypatch.setenv("BONDENGINE_MAX_BATCH", "3")
+    rows = [{"bond": BOND, "yield": "0.071"} for _ in range(4)]
     response = client.post("/batch", json={"rows": rows, "settlement": SETTLEMENT})
 
     assert response.status_code == 413
@@ -436,3 +435,112 @@ def test_openapi_schema_is_json_serialisable() -> None:
     day_count = schema["components"]["schemas"]["DayCount"]
     assert day_count["enum"][0] == "THIRTY_360_US"
     json.dumps(schema)
+
+
+def test_batch_include_risk_returns_metrics() -> None:
+    """include_risk adds modified duration, convexity and DV01 per row."""
+    response = client.post(
+        "/batch",
+        json={
+            "rows": [{"bond": BOND, "yield": "0.071"}],
+            "settlement": SETTLEMENT,
+            "include_risk": True,
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()["rows"][0]["result"]
+    for key in ("modified_duration", "convexity", "dv01"):
+        assert isinstance(result[key], str)
+    assert result["bond_id"] == "GEC-2030-30E"
+
+
+def test_batch_without_risk_leaves_metrics_null() -> None:
+    """Risk is opt-in so large portfolios stay fast."""
+    response = client.post(
+        "/batch",
+        json={
+            "rows": [{"bond": BOND, "yield": "0.071"}],
+            "settlement": SETTLEMENT,
+        },
+    )
+
+    result = response.json()["rows"][0]["result"]
+    assert result["modified_duration"] is None
+    assert result["convexity"] is None
+    assert result["dv01"] is None
+
+
+def test_batch_flags_via_query_string() -> None:
+    """Query flags work for the JSON path too."""
+    response = client.post(
+        "/batch?include_risk=true&mode=fast",
+        json={"rows": [{"bond": BOND, "yield": "0.071"}], "settlement": SETTLEMENT},
+    )
+
+    assert response.status_code == 200
+    result = response.json()["rows"][0]["result"]
+    assert result["modified_duration"] is not None
+
+
+def test_batch_multipart_flags() -> None:
+    """Multipart form flags override the query defaults."""
+    response = client.post(
+        "/batch",
+        files={"file": ("batch.csv", _mixed_csv(), "text/csv")},
+        data={"settlement": SETTLEMENT, "include_risk": "true", "mode": "fast"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    priced = [row for row in body["rows"] if row["ok"]]
+    assert priced
+    assert all(row["result"]["dv01"] is not None for row in priced)
+
+
+def test_batch_invalid_flag_is_400() -> None:
+    """An ambiguous boolean flag is rejected, not guessed."""
+    response = client.post(
+        "/batch?include_risk=maybe",
+        json={"rows": [{"bond": BOND, "yield": "0.071"}], "settlement": SETTLEMENT},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["field"] == "include_risk"
+
+
+def test_batch_summary_fields() -> None:
+    """The totals carry the portfolio summary in decimal strings."""
+    response = client.post(
+        "/batch",
+        json={"rows": [{"bond": BOND, "yield": "0.071"}], "settlement": SETTLEMENT},
+    )
+    totals = response.json()["totals"]
+
+    for key in (
+        "min_clean_price",
+        "max_clean_price",
+        "avg_clean_price",
+        "avg_yield",
+        "discount_count",
+        "par_count",
+        "premium_count",
+    ):
+        assert key in totals
+    assert totals["min_clean_price"] == totals["max_clean_price"]
+    assert totals["avg_yield"] == "0.071"
+    assert (
+        totals["discount_count"] + totals["par_count"] + totals["premium_count"]
+        == totals["ok"]
+    )
+
+
+def test_sample_portfolio_endpoint() -> None:
+    """The bundled portfolio is downloadable as CSV."""
+    response = client.get("/sample-portfolio")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    lines = response.text.strip().splitlines()
+    assert lines[0].startswith("bond_id,face,coupon_rate")
+    assert len(lines) == 23

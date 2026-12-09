@@ -39,6 +39,7 @@ __all__ = [
     "MAX_DECIMAL_TEXT",
     "BatchItem",
     "BatchResponse",
+    "BatchRowResult",
     "BatchRow",
     "BatchTotals",
     "BondRequest",
@@ -230,6 +231,8 @@ class BatchRequest(_RequestModel):
 
     rows: list[dict[str, Any]]
     settlement: date | None = None
+    include_risk: bool = False
+    mode: Literal["exact", "fast"] = "exact"
 
 
 class PriceResponse(_ResponseModel):
@@ -326,23 +329,59 @@ class ErrorDetail(_ResponseModel):
     field: str | None = None
 
 
+class BatchRowResult(_ResponseModel):
+    """One priced batch row, self-sufficient for sorting, filtering and comparison.
+
+    The flat term-sheet fields let the client rebuild the bond for a curve request
+    without a second round trip.
+    """
+
+    bond_id: str
+    settlement: date
+    coupon_rate: DecOut
+    maturity_date: date
+    day_count: DayCount
+    yield_rate: DecOut = Field(alias="yield")
+    clean_price: DecOut
+    accrued_interest: DecOut
+    dirty_price: DecOut
+    face: DecOut
+    frequency: int
+    issue_date: date
+    coupon_bdc: BDC
+    maturity_bdc: BDC
+    first_coupon_date: date | None = None
+    end_of_month: bool
+    redemption: DecOut
+    modified_duration: DecOut | None = None
+    convexity: DecOut | None = None
+    dv01: DecOut | None = None
+
+
 class BatchRow(_ResponseModel):
     """One batch outcome; failed rows keep their input position and reason."""
 
     index: int
     bond_id: str | None
     ok: bool
-    result: PriceResponse | None = None
+    result: BatchRowResult | None = None
     error: ErrorDetail | None = None
 
 
 class BatchTotals(_ResponseModel):
-    """Batch counts and measured engine time in milliseconds."""
+    """Batch counts, measured engine time and the portfolio price summary."""
 
     rows: int
     ok: int
     errors: int
     engine_ms: DecOut
+    min_clean_price: DecOut | None = None
+    max_clean_price: DecOut | None = None
+    avg_clean_price: DecOut | None = None
+    avg_yield: DecOut | None = None
+    discount_count: int
+    par_count: int
+    premium_count: int
 
 
 class BatchResponse(_ResponseModel):

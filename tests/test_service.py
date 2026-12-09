@@ -9,6 +9,7 @@ from __future__ import annotations
 import typing
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -528,3 +529,165 @@ def test_batch_settlement_column_is_honoured() -> None:
 
     assert response.rows[0].ok
     assert response.rows[0].result.settlement == SETTLEMENT
+
+
+SAMPLE_PORTFOLIO = Path(__file__).resolve().parents[1] / "data" / "sample_portfolio.csv"
+
+
+def test_batch_default_limits_are_raised() -> None:
+    """The defaults match the portfolio-review contract."""
+    assert service.DEFAULT_MAX_BATCH == 5000
+    assert service.MAX_BATCH_BYTES == 5_242_880
+
+
+def test_batch_row_limit_reads_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``BONDENGINE_MAX_BATCH`` still overrides the row cap."""
+    monkeypatch.setenv("BONDENGINE_MAX_BATCH", "2")
+    rows = [{"bond": BOND_PAYLOAD, "yield": "0.071"} for _ in range(3)]
+
+    with pytest.raises(ServiceError) as caught:
+        service.price_batch(rows, settlement=SETTLEMENT)
+
+    assert caught.value.code == "batch_too_large"
+
+
+def test_batch_byte_limit_reads_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``BONDENGINE_MAX_BATCH_BYTES`` still overrides the upload cap."""
+    monkeypatch.setenv("BONDENGINE_MAX_BATCH_BYTES", "16")
+    payload = b"bond_id,coupon_rate,frequency,issue_date,maturity_date,day_count,yield_rate\n"
+
+    with pytest.raises(ServiceError) as caught:
+        service.price_batch(payload, settlement=SETTLEMENT)
+
+    assert caught.value.code == "batch_too_large"
+
+
+def test_batch_include_risk_matches_core_exactly() -> None:
+    """Risk metrics are the core values, unchanged."""
+    response = service.price_batch(
+        [{"bond": BOND_PAYLOAD, "yield": "0.071"}],
+        settlement=SETTLEMENT,
+        include_risk=True,
+    )
+    row = response.rows[0].result
+    expected = core_risk.risk_measures(_core_bond(), SETTLEMENT, Decimal("0.071"))
+
+    assert row is not None
+    assert row.modified_duration == expected.modified_duration
+    assert row.convexity == expected.convexity
+    assert row.dv01 == expected.dv01
+
+
+def test_batch_without_risk_leaves_metrics_null() -> None:
+    """Risk is opt-in."""
+    response = service.price_batch(
+        [{"bond": BOND_PAYLOAD, "yield": "0.071"}],
+        settlement=SETTLEMENT,
+    )
+    row = response.rows[0].result
+
+    assert row is not None
+    assert row.modified_duration is None
+    assert row.convexity is None
+    assert row.dv01 is None
+
+
+def test_batch_row_carries_the_full_term_sheet() -> None:
+    """Rows are self-sufficient for a later curve request."""
+    response = service.price_batch(
+        [{"bond": BOND_PAYLOAD, "yield": "0.071"}],
+        settlement=SETTLEMENT,
+    )
+    row = response.rows[0].result
+
+    assert row is not None
+    assert row.issue_date == date(2020, 7, 15)
+    assert row.maturity_date == date(2030, 7, 15)
+    assert row.frequency == 2
+    assert row.face == Decimal("100")
+    assert row.redemption == Decimal("100")
+    assert row.day_count is DayCount.THIRTY_E_360
+    assert row.settlement == SETTLEMENT
+
+
+def test_batch_summary_matches_decimal_arithmetic() -> None:
+    """Min, max, average and the price buckets are exact Decimal values."""
+    response = service.price_batch(
+        [
+            {"bond": {**BOND_PAYLOAD, "bond_id": "A"}, "yield": "0.071"},
+            {"bond": {**BOND_PAYLOAD, "bond_id": "B"}, "yield": "0.080"},
+        ],
+        settlement=SETTLEMENT,
+    )
+    totals = response.totals
+    prices = [row.result.clean_price for row in response.rows if row.result is not None]
+
+    assert totals.ok == 2
+    assert totals.min_clean_price == min(prices)
+    assert totals.max_clean_price == max(prices)
+    assert abs(totals.avg_clean_price - sum(prices) / Decimal(2)) <= Decimal("1e-25")
+    assert totals.avg_yield == (Decimal("0.071") + Decimal("0.080")) / Decimal(2)
+    assert totals.discount_count + totals.par_count + totals.premium_count == 2
+
+
+def test_batch_summary_is_null_when_every_row_fails() -> None:
+    """An all-failure batch reports null price statistics and zero buckets."""
+    response = service.price_batch(
+        [
+            {
+                "bond": {**BOND_PAYLOAD, "coupon_rate": "1.5"},
+                "yield": "0.071",
+            }
+        ],
+        settlement=SETTLEMENT,
+    )
+
+    assert response.totals.ok == 0
+    assert response.totals.min_clean_price is None
+    assert response.totals.max_clean_price is None
+    assert response.totals.avg_clean_price is None
+    assert response.totals.avg_yield is None
+    assert response.totals.discount_count == 0
+    assert response.totals.par_count == 0
+    assert response.totals.premium_count == 0
+
+
+def test_batch_fast_mode_uses_the_float_path() -> None:
+    """The fast mode stays close to exact but is a different computation."""
+    exact = service.price_batch(
+        [{"bond": BOND_PAYLOAD, "yield": "0.071"}],
+        settlement=SETTLEMENT,
+        exact=True,
+    )
+    fast = service.price_batch(
+        [{"bond": BOND_PAYLOAD, "yield": "0.071"}],
+        settlement=SETTLEMENT,
+        exact=False,
+    )
+    exact_price = exact.rows[0].result.clean_price
+    fast_price = fast.rows[0].result.clean_price
+
+    assert abs(exact_price - fast_price) < Decimal("1e-6")
+    assert exact_price != fast_price
+
+
+def test_sample_portfolio_loads_and_isolates_two_bad_rows() -> None:
+    """The bundled portfolio prices 20 bonds and reports two malformed rows."""
+    response = service.price_batch(
+        SAMPLE_PORTFOLIO.read_bytes(),
+        settlement=SETTLEMENT,
+        include_risk=True,
+    )
+
+    assert response.totals.rows == 22
+    assert response.totals.ok == 20
+    assert response.totals.errors == 2
+    assert [row.bond_id for row in response.rows if not row.ok] == [
+        "BAD-COUPON-RANGE",
+        "BAD-DATE-ORDER",
+    ]
+    assert all(
+        row.result.dv01 is not None for row in response.rows if row.ok
+    )
+    assert response.totals.discount_count > 0
+    assert response.totals.premium_count > 0
