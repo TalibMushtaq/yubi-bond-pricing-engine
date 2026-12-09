@@ -1,105 +1,78 @@
-# Yubi Bond Pricing Engine
+# Problem 1 — High-Precision Bond Pricing Engine
 
-Deterministic, high-precision bond pricing engine for the Yubi Engineering Campus Challenge,
-Problem 1. Python 3.12, `Decimal` arithmetic on the exact path, and no runtime network calls.
+`bondengine` is a deterministic `Decimal` fixed-income engine with `basis`, a browser
+workstation on top of it: SEBI/ISDA conventions, yield solving, risk analytics, batch pricing
+and demand elasticity, with no floats on the money path.
 
-> Status: engine, service layer, HTTP API, MCP server and the `basis` workbench are built.
-> Final fresh-clone verification and submission freeze are pending.
+## Quickstart — Docker only, zero local setup
 
-## Quick start
-
-Docker is the reproducible path and the only requirement: no local Python or Node is needed.
+Docker supplies Python 3.12 and Node 22, so the host Python version never matters.
 
 ```bash
-make test   # build the test image and run pytest
-make run    # build the runtime image and run the demo
-make ui     # build and start the engine + basis stack on http://localhost:3000
+make run    # end-to-end demo: pricing, risk, invariants, benchmark, demand elasticity
+make test   # full Python suite inside the pinned 3.12 image
+make ui     # FastAPI engine + basis workstation on http://localhost:3000
 ```
 
-Local development requires Python 3.12 and the pinned dev dependencies:
-
-```bash
-python3.12 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements-dev.lock
-make test-local
-make run-local
-```
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `make run` | Build the runtime image and run the CLI demo |
-| `make run-local` | Run the demo with the local Python 3.12 environment |
-| `make test` | Run the full test suite in the Docker test image |
-| `make test-local` | Run the full test suite locally |
-| `make bench` | Quick benchmark; writes gitignored `bench_results.json` |
-| `make bench-full` | Larger latency, throughput, scaling and fast-path-error benchmark |
-| `make lint` | Ruff checks over `src`, `tests` and `scripts` |
-| `make api` | Run the FastAPI service on `127.0.0.1:8000` |
-| `make mcp` | Run the MCP stdio server |
-| `make ui` | Build and start the Compose stack (engine + `basis`) |
-| `make smoke-ui` | Build the stack and verify the proxy end to end |
-| `make clean` | Remove Python/test caches |
-
-The CLI exposes `python -m bondengine.cli demo`, `batch` and `--version`. Batch pricing reads
-bond term sheets plus either a separate quote file or quote columns on the same rows:
-
-```bash
-python -m bondengine.cli batch \
-  --input data/sample_bonds.csv \
-  --quotes data/sample_quotes.csv \
-  --settlement 2025-06-16 \
-  --workers 1
-```
-
-Each row is validated independently: bad rows are reported to stderr and skipped, while valid
-rows are priced in input order and written as CSV to stdout or `--output FILE`. The process
-exits `0` once the input is read, even when individual rows fail. Add `--mode fast` for the
-labeled float throughput path. `--workers` defaults to the CPU count capped at eight.
-
-## HTTP API
-
-The FastAPI adapter is a thin layer over `bondengine.service`; it adds no pricing logic.
-
-```bash
-PYTHONPATH=src python -m uvicorn bondengine.api:app --host 127.0.0.1 --port 8000
-```
-
-| Method | Path | Purpose |
+| Command | What you get | Budget |
 |---|---|---|
-| `GET` | `/health` | Status and package version |
-| `GET` | `/conventions` | Day counts, business-day conventions, frequencies, Indian defaults |
-| `POST` | `/price` | Clean, accrued and dirty price from a yield |
-| `POST` | `/yield` | Yield from a clean price |
-| `POST` | `/risk` | Duration, convexity, DV01 and yield elasticity |
-| `POST` | `/curve` | Price-yield grid plus the exact duration tangent |
-| `POST` | `/schedule` | Cash-flow schedule with adjusted payment dates |
-| `POST` | `/batch` | CSV upload or JSON rows, with per-row error isolation |
-| `GET` | `/sample-portfolio` | Bundled 22-row sample portfolio CSV |
+| `make run` | Builds `yubi-bond`, prices 14 synthetic bonds, prints the risk table, 5 invariant `PASS` lines, a mini benchmark and the demand-elasticity fit | well under 3 min |
+| `make test` | pytest in the `yubi-bond-test` image; exits 0 only when every test passes | — |
+| `make ui` | Compose stack: FastAPI engine (internal network) + `basis` on port 3000 | — |
 
-Every decimal travels as a JSON **string** (`"0.0825"`, `"97.4701887461"`); JSON numbers are
-rejected with `422` because they are IEEE-754 doubles. Errors use one envelope:
-`{"error": {"code": "...", "message": "...", "field": "bond.coupon_rate"}}`. Request bodies and
-batches are capped at 5 MB and 5,000 rows by default; `BONDENGINE_MAX_BATCH` and
-`BONDENGINE_MAX_BATCH_BYTES` override both.
+Other targets: `make bench`, `make bench-full`, `make lint`, `make api`, `make mcp`,
+`make smoke-ui`, `make clean`. Local equivalents (`make run-local`, `make test-local`) need a
+Python 3.12 virtualenv with `requirements-dev.lock`.
 
-`POST /batch` accepts `include_risk=true|false` (default `false`) and `mode=exact|fast`
-(default `exact`) as query or form flags. Each priced row repeats the full term sheet plus
-clean, accrued and dirty prices, and adds modified duration, convexity and DV01 when risk is
-requested. `totals` carries a Decimal portfolio summary: min/max/average clean price, average
-yield and discount/par/premium counts against face.
+## Interfaces
 
-## MCP server
+| Interface | Launch | Exposes |
+|---|---|---|
+| CLI | `make run` for the demo; `python -m bondengine.cli batch --input … --quotes … --settlement …` | `demo`, `batch`, `--version` |
+| FastAPI | `make api` → `127.0.0.1:8000` | `/health`, `/conventions`, `/price`, `/yield`, `/risk`, `/curve`, `/schedule`, `/batch`, `/sample-portfolio` |
+| `basis` UI | `make ui` → `localhost:3000` | Pricer, Schedule, Portfolio & Compare |
+| MCP stdio | `scripts/mcp.sh`, or the Docker command below | 6 read-only tools |
 
-`python -m bondengine.mcp_server` serves six read-only tools over stdio: `price_bond`,
-`yield_from_price`, `bond_risk`, `cash_flow_schedule`, `list_conventions` and `price_bonds`.
-Prices are per 100 face, rates are decimal fractions, dates are `YYYY-MM-DD`, and every number
-is returned verbatim as text.
+## Architecture & execution flow
 
-For any stdio MCP client, point it at the launcher. It pins the venv interpreter and
-`PYTHONPATH`, so there is no per-client environment setup:
+```text
+market_data -> models -> calendar/day-count -> schedule
+            -> pricing/yield_solver -> risk -> batch/CLI
+
+elasticity -> separate secondary demand model
+
+service.py + dto.py  ->  FastAPI, basis UI, MCP stdio
+                         (thin adapters over the same frozen core)
+```
+
+- **Exact money.** `Decimal` at precision 40 with local contexts; rounding happens only at the
+  output boundary, so clean/dirty identities hold at full precision.
+- **Zero-float wire contract.** Every decimal crosses HTTP, MCP and the browser as a `DecStr`
+  string; JSON numbers are rejected with `422` because they are IEEE-754 doubles.
+- **Deterministic batches.** Results are reassembled by original chunk index, so output order
+  equals input order for any worker count or chunk size.
+- **SEBI `ACT/ACT`.** Coupon years run from the issue anniversary, and every coupon period in a
+  leap coupon year uses the 366-day denominator, matching the 2016 circular.
+- **Independent fixtures.** The 43 golden cases come from QuantLib 1.44 cash flows plus
+  hand-computed references; none are generated by the engine under test.
+
+## Running the MCP server
+
+Version-independent, using the `yubi-bond` image built by `make run`:
+
+```json
+{
+  "mcpServers": {
+    "bondengine": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "-e", "PYTHONPATH=/app/src",
+               "yubi-bond", "python", "-m", "bondengine.mcp_server"]
+    }
+  }
+}
+```
+
+Local Python 3.12 venv, via the launcher that pins the interpreter and `PYTHONPATH`:
 
 ```json
 {
@@ -111,181 +84,44 @@ For any stdio MCP client, point it at the launcher. It pins the venv interpreter
 }
 ```
 
-Client-specific shapes follow; replace `/absolute/path/...` with this repository.
-
-If your host runs any Python other than 3.12, skip the launcher and use the Docker `stdio`
-command, which carries its own pinned interpreter:
-
-```json
-{
-  "mcpServers": {
-    "bondengine": {
-      "command": "docker",
-      "args": [
-        "run", "--rm", "-i", "-e", "PYTHONPATH=/app/src",
-        "yubi-bond", "python", "-m", "bondengine.mcp_server"
-      ]
-    }
-  }
-}
-```
-
-Build the image once with `make run` (or `docker build --target runtime -t yubi-bond .`).
-
-Scripted clients should read each response before sending the next request, exactly as
-interactive clients do. A burst of piped requests followed immediately by EOF can miss the
-last response, because the stdio transport closes its write side at EOF.
-
-Local Python registration (absolute path to this repository):
-
-```json
-{
-  "mcpServers": {
-    "bondengine": {
-      "command": "python3.12",
-      "args": ["-m", "bondengine.mcp_server"],
-      "env": { "PYTHONPATH": "/absolute/path/to/yubi-bond-pricing-engine/src" }
-    }
-  }
-}
-```
-
-OpenCode (V2) registers local servers under `mcp.servers`, not `mcpServers`:
-
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "servers": {
-      "bondengine": {
-        "type": "local",
-        "command": [
-          "/absolute/path/to/yubi-bond-pricing-engine/.venv/bin/python",
-          "-m",
-          "bondengine.mcp_server"
-        ],
-        "environment": {
-          "PYTHONPATH": "/absolute/path/to/yubi-bond-pricing-engine/src"
-        },
-        "protocol": "legacy"
-      }
-    }
-  }
-}
-```
-
-Or add it with the CLI, then check it:
+Inspect it interactively:
 
 ```bash
-opencode mcp add bondengine --global \
-  --env PYTHONPATH=/absolute/path/to/yubi-bond-pricing-engine/src \
-  -- /absolute/path/to/yubi-bond-pricing-engine/.venv/bin/python -m bondengine.mcp_server
-opencode mcp list
+npx -y @modelcontextprotocol/inspector ./scripts/mcp.sh
 ```
 
-`protocol: "legacy"` skips OpenCode's 2026-07-28 probe, which this server predates.
-The `mcpServers` snippets here are for Claude Desktop-style clients; the Docker `stdio`
-snippet above is the version-independent choice.
+Claude-style clients read `mcpServers`; OpenCode uses `mcp.servers` with `"protocol": "legacy"`.
+Scripted clients must read each response before sending the next request — the stdio transport
+closes its write side at EOF, so a burst of piped requests can lose the last reply.
 
-Sample prompt: "Price a 100 face, 6.5% half-yearly bond issued 2020-07-15, maturing 2030-07-15,
-30E/360, at a 7.1% yield settled 2025-06-16. Quote the clean, accrued and dirty prices exactly
-as returned."
-
-## basis workbench
-
-`make ui` builds two containers: the engine (FastAPI, internal network only) and `basis`
-(Next.js on port 3000). Open <http://localhost:3000>.
+## Repository layout
 
 ```text
-CLI (cli.py) ──────────────┐
-FastAPI (api.py) ──────────┼──► service.py + dto.py ──► bondengine core (pure Decimal)
-MCP stdio (mcp_server.py) ─┘                                   ▲
-basis (Next.js) ──► /api/engine/* proxy ───────────────────────┘
+README.md         quickstart, interfaces, architecture
+SUBMISSION.md     write-up: benchmarks, trade-offs, AI audit log
+DECISIONS.md      one line per ambiguity, with ASSUMPTION/VERIFY markers
+Dockerfile        pinned runtime and test stages
+data/             14 bonds, 14 quotes, 10 demand points, 22 portfolio rows (synthetic)
+src/bondengine/   pure engine plus service, CLI, HTTP API and MCP server
+tests/            unit, invariants, golden parity, service/API/MCP and batch tests
+ui/               basis workstation: Next.js app, proxy route, Vitest tests
+scripts/          golden generator, benchmark harness, MCP launcher, UI smoke test
 ```
 
-The terminal has three tabs:
+## Supported conventions & verification
 
-- **Pricer** — a structured term sheet beside a live KPI strip, a five-metric risk strip and an
-  interactive price-yield curve. Solve price from yield or yield from clean price; the exact
-  engine string sits behind an `Exact (40 dp)` popover.
-- **Schedule** — the full cash-flow table with adjusted payment dates and a formula-safe CSV
-  export.
-- **Portfolio & Compare** — drop a CSV (up to 5,000 rows), price it with optional risk, then
-  search, filter, sort and page the results. Select 2–5 bonds to compare them side by side and
-  overlay their curves on one shared scale.
+- **Day counts:** `ACT/ACT SEBI`, `ACT/ACT ICMA`, `ACT/ACT ISDA`, `30E/360`, `30/360 US`,
+  `ACT/365F`, `ACT/360`; business-day conventions `FOLLOWING`, `MODIFIED_FOLLOWING`,
+  `PRECEDING`, `UNADJUSTED`.
+- **This run:** 489 Python tests passed (0 skipped, 0 xfailed) and 117 Vitest tests in 12 files;
+  `ruff` clean; `scripts/smoke_ui.sh` green; `make run` 5 s warm / 37 s cold on this machine.
+- **Golden parity:** 43 cases across conventions, stubs, EOM and leap years.
+- Benchmarks and trade-offs live in [`SUBMISSION.md`](SUBMISSION.md); every assumption and its
+  rationale lives in [`DECISIONS.md`](DECISIONS.md).
 
-The browser never prices anything; the Next.js route handler proxies `/api/engine/*` to the
-engine, Zod validates every response, and decimals stay strings end to end. Display rounding
-is string-only (`formatFixed`), never `Number`. Shareable links encode the whole term sheet in
-the query string.
+## Known limits
 
-## Architecture flow
-
-```text
-data/*.csv or JSON
-   -> market_data loaders + Pydantic validation
-   -> Bond / Quote models
-   -> calendar + day-count + schedule generation
-   -> pricing (accrued, clean, dirty)
-   -> yield_solver (Newton + bisection fallback)
-   -> risk (duration, convexity, DV01, yield elasticity)
-   -> batch (chunked process pool, input-order output)
-   -> CLI demo
-elasticity -> secondary demand model from (price, quantity) observations
-```
-
-Exact money uses a 40-digit local `Decimal` context and rounds only at output boundaries.
-`price_from_yield` uses the street convention
-`P_dirty = Σ CF_i / (1 + y/m)^(k_i m/f)` with `k_i = w + i`; clean price is dirty minus
-accrued interest. The yield solver uses an analytic derivative, relative price tolerance,
-a shrinking bracket and bisection fallback. Risk measures use analytic first and second
-derivatives. Golden fixtures are independent references, not generated by the engine.
-
-## Data
-
-- `data/sample_bonds.csv`: 14 synthetic bonds covering annual, semiannual, quarterly and
-  monthly coupons, zero-coupon, SEBI/30E/ACT365/30US conventions, EOM, stubs and leap years.
-- `data/sample_quotes.csv`: yields and clean-price-only quotes; the demo solves the latter.
-- `data/sample_demand.csv`: 10 positive price/quantity observations for the secondary
-  demand-elasticity model.
-- `data/sample_portfolio.csv`: 22 rows (20 valid NCDs, G-Secs, quarterly and zero-coupon
-  bonds, plus 2 deliberately malformed rows) for the portfolio review workspace.
-- The demo uses a fixed settlement of `2025-06-16`. All sample data is synthetic and fixed.
-- The demand model is a labeled secondary assumption; primary bond yield elasticity is in
-  `risk.py`.
-
-## Layout
-
-```text
-src/bondengine/   engine modules, service layer, CLI, HTTP API and MCP server
-ui/               basis workbench: Next.js app, proxy route, components and tests
-tests/            unit, invariant, golden-parity, service, API, MCP and batch tests
-data/             synthetic term sheets, quotes and demand observations
-scripts/          golden-fixture generator and benchmark harness
-```
-
-## Reproducibility
-
-- Runtime and development dependencies are fully pinned with `==`; Node dependencies are
-  pinned exactly and installed with `npm ci`.
-- Every Docker base image, Python and Node, is pinned by tag and manifest digest.
-- Exact-path money calculations use `Decimal`; rounding happens only at output boundaries.
-- Golden fixtures are generated with `scripts/gen_golden.py` using
-  `scripts/requirements-golden.txt` (`QuantLib==1.44`); QuantLib is not a runtime or Docker
-  dependency.
-- The package is imported from `src/` via `PYTHONPATH`; it is not installed into
-  site-packages during development, tests or the Docker run.
-- `make run`, `make test` and `make bench` need no Node, UI or Compose stack; only
-  `make ui` and `make smoke-ui` touch the browser layer.
-- Tests cover 43 golden cases, Hypothesis invariants, explicit edge cases and batch
-  determinism across worker counts and chunk sizes.
-
-## Known limitations
-
-- Zero-coupon bonds with `ACT_ACT_ICMA` are unsupported because ICMA requires a coupon
-  reference period. A policy is needed before enabling that combination.
-- Batch scaling plateaus above four workers on the current machine; process startup,
-  pickling and memory overhead dominate.
-- The CLI single-bond flag commands are not implemented; `batch` covers CSV/JSON pricing and
-  the library APIs remain available directly.
-- Demand elasticity is a market-demand illustration, not a substitute for bond risk.
+- Zero-coupon bonds with `ACT_ACT_ICMA` are rejected: ICMA needs a coupon reference period.
+- Batch throughput plateaus above four workers because process startup and pickling dominate.
+- Single-bond CLI flags do not exist; use the library, HTTP API, MCP server or `basis` UI.
+- Demand elasticity is a labelled market-demand model, not a substitute for bond risk.

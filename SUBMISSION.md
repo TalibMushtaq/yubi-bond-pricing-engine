@@ -48,7 +48,7 @@
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
-- 489 Python tests and 104 UI tests (43 golden cases plus Hypothesis properties).
+- 489 Python tests and 117 UI tests (43 golden cases plus Hypothesis properties).
 - Invariants cover price-yield round trips within `1e-10`, price monotonicity, par identity,
   zero-coupon closed-form parity, clean/dirty and accrued bounds, analytic-vs-bump duration/DV01
   checks, cash-flow conservation, and exact parity across HTTP, MCP and direct calls.
