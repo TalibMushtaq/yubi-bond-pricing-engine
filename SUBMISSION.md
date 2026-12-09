@@ -22,15 +22,17 @@ schedules to guarantee maturity as the final cash flow; a clearly labeled second
 model rather than pretending demand elasticity is bond risk.
 
 3. User Interface Design
-`python -m bondengine.cli demo` loads the bundled synthetic data and prints prices, risk,
-invariant checks, a mini benchmark and demand elasticity. `market_data` accepts CSV or JSON;
-`price_batch` and `yield_batch` are the batch APIs. Single-bond CLI flags and CSV batch output
-remain a known gap.
+`par` is a Next.js workbench over a FastAPI adapter and an MCP stdio server, both on one
+stateless service layer. Price, yield, risk, schedule and batch modes share one sentence
+form; decimals travel as strings and every figure comes from the engine. The CLI demo and
+`batch` remain the scripted path.
 
 4. System Architecture & Technical Approach
 `market_data -> validated Bond/Quote models -> calendar/day-count -> schedule ->
-pricing/yield_solver -> risk -> batch/CLI`; elasticity is separate. Exact money uses Decimal
-at precision 40 with local contexts and output-boundary rounding. Dirty price is
+pricing/yield_solver -> risk -> batch/CLI`; elasticity is separate. `service.py` wraps the
+same functions for HTTP and MCP, and `dto.py` keeps every decimal a string on the wire.
+Exact money uses Decimal at precision 40 with local contexts and output-boundary rounding.
+Dirty price is
 `Σ CF_i / (1+y/m)^(k_i m/f)`, where `k_i = w+i`; accrued interest follows the bond day count;
 clean = dirty minus accrued. The solver uses the analytic derivative, relative price
 tolerance, a shrinking bracket and bisection fallback. Risk uses analytic first and second
@@ -38,10 +40,10 @@ derivatives. Batch uses chunked process pools and index-based reassembly; the op
 fast path is clearly labeled.
 
 5. Invariants, Concurrency & Edge Conditions
-377 automated tests cover yield/price round trips within 1e-10, monotonic prices, par
-identity, zero-coupon closed form, clean/dirty identity and accrued bounds,
+472 Python tests and 26 UI tests cover yield/price round trips within 1e-10, monotonic
+prices, par identity, zero-coupon closed form, clean/dirty identity and accrued bounds,
 convexity/tangent behavior, duration/DV01 bump checks, cash-flow conservation and schedule
-ordering. Batch results are identical across worker counts and chunk sizes, preserving
+ordering. Service, HTTP and MCP tests compare every transport with direct engine calls. Batch results are identical across worker counts and chunk sizes, preserving
 duplicates and input order. Edge cases include leap days, coupon-date settlement, one day
 before coupon, maturity, weekend maturity, EOM, short/long stubs, zero-coupon,
 near-zero/negative/50% yields, 1-day and 40-year bonds, frequency 12, invalid terms and

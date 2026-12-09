@@ -185,14 +185,17 @@ scripts/          golden-fixture generator and benchmark harness
 
 ## Reproducibility
 
-- Runtime and development dependencies are fully pinned with `==`.
-- The Docker base image is pinned by tag and manifest digest.
+- Runtime and development dependencies are fully pinned with `==`; Node dependencies are
+  pinned exactly and installed with `npm ci`.
+- Every Docker base image, Python and Node, is pinned by tag and manifest digest.
 - Exact-path money calculations use `Decimal`; rounding happens only at output boundaries.
 - Golden fixtures are generated with `scripts/gen_golden.py` using
   `scripts/requirements-golden.txt` (`QuantLib==1.44`); QuantLib is not a runtime or Docker
   dependency.
 - The package is imported from `src/` via `PYTHONPATH`; it is not installed into
   site-packages during development, tests or the Docker run.
+- `make run`, `make test` and `make bench` need no Node, UI or Compose stack; only
+  `make ui` and `make smoke-ui` touch the browser layer.
 - Tests cover 43 golden cases, Hypothesis invariants, explicit edge cases and batch
   determinism across worker counts and chunk sizes.
 
