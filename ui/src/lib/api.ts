@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import type { z } from "zod";
 
 import { decimalToPercent, percentToDecimal } from "./format";
-import { engineErrorSchema } from "./schemas";
-import type { ErrorDetail } from "./schemas";
+import { batchSchema, curveSchema, engineErrorSchema } from "./schemas";
+import type { Batch, BondWire, Curve, ErrorDetail } from "./schemas";
 import type { FormState } from "./urlState";
 
 export type EngineState<T> = {
@@ -141,10 +141,10 @@ export function useEngine<T>({
   return state;
 }
 
-/** Build the wire bond object from the sentence form. */
-export function bondFromForm(form: FormState): Record<string, unknown> {
-  const bond: Record<string, unknown> = {
-    bond_id: "PAR-WORKBENCH",
+/** Build the wire bond object from the term-sheet form. */
+export function bondFromForm(form: FormState): BondWire {
+  return {
+    bond_id: form.bondId.trim() === "" ? "PAR-WORKBENCH" : form.bondId,
     face: form.face,
     coupon_rate: percentToDecimal(form.couponPercent || "0"),
     frequency: Number(form.frequency),
@@ -153,24 +153,24 @@ export function bondFromForm(form: FormState): Record<string, unknown> {
     day_count: form.dayCount,
     coupon_bdc: form.couponBdc,
     maturity_bdc: form.maturityBdc,
+    first_coupon_date: form.firstCouponDate.trim() === "" ? null : form.firstCouponDate,
     end_of_month: form.endOfMonth,
     redemption: form.redemption,
   };
-  if (form.firstCouponDate.trim() !== "") {
-    bond.first_coupon_date = form.firstCouponDate;
-  }
-  return bond;
 }
 
 function compounding(form: FormState): number | undefined {
   return form.compounding.trim() === "" ? undefined : Number(form.compounding);
 }
 
-export function priceBody(form: FormState): Record<string, unknown> {
+export function priceBody(
+  form: FormState,
+  yieldDecimal?: string,
+): Record<string, unknown> {
   return {
     bond: bondFromForm(form),
     settlement: form.settlement,
-    yield: percentToDecimal(form.yieldPercent),
+    yield: yieldDecimal ?? percentToDecimal(form.yieldPercent),
     compounding: compounding(form),
   };
 }
@@ -184,11 +184,14 @@ export function yieldBody(form: FormState): Record<string, unknown> {
   };
 }
 
-export function riskBody(form: FormState): Record<string, unknown> {
+export function riskBody(
+  form: FormState,
+  yieldDecimal?: string,
+): Record<string, unknown> {
   return {
     bond: bondFromForm(form),
     settlement: form.settlement,
-    yield: percentToDecimal(form.yieldPercent),
+    yield: yieldDecimal ?? percentToDecimal(form.yieldPercent),
   };
 }
 
@@ -196,13 +199,65 @@ export function scheduleBody(form: FormState): Record<string, unknown> {
   return { bond: bondFromForm(form), settlement: form.settlement };
 }
 
-export function curveBody(form: FormState): Record<string, unknown> {
+export function curveBody(
+  form: FormState,
+  yieldDecimal?: string,
+): Record<string, unknown> {
   return {
     bond: bondFromForm(form),
     settlement: form.settlement,
-    yield: percentToDecimal(form.yieldPercent),
+    yield: yieldDecimal ?? percentToDecimal(form.yieldPercent),
     compounding: compounding(form),
   };
+}
+
+export type BatchOptions = {
+  settlement: string;
+  includeRisk: boolean;
+  mode: "exact" | "fast";
+};
+
+/** Upload a CSV portfolio with the server-side risk and mode flags. */
+export async function postBatchCsv(
+  file: Blob,
+  filename: string,
+  options: BatchOptions,
+): Promise<Batch> {
+  const body = new FormData();
+  body.append("file", file, filename);
+  body.append("settlement", options.settlement);
+  body.append("include_risk", String(options.includeRisk));
+  body.append("mode", options.mode);
+
+  const response = await fetch("/api/engine/batch", { method: "POST", body });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = engineErrorSchema.safeParse(payload);
+    throw new EngineRequestError(parsed.success ? parsed.data.error : OFFLINE);
+  }
+  return batchSchema.parse(payload);
+}
+
+/** Fetch the bundled sample portfolio as CSV text. */
+export async function fetchSamplePortfolio(): Promise<string> {
+  const response = await fetch("/api/engine/sample-portfolio");
+  if (!response.ok) {
+    throw new EngineRequestError(OFFLINE);
+  }
+  return response.text();
+}
+
+/** Fetch one price-yield curve for an arbitrary bond. */
+export function postCurve(
+  bond: BondWire,
+  settlement: string,
+  yieldDecimal: string,
+): Promise<Curve> {
+  return postEngine("curve", curveSchema, {
+    bond,
+    settlement,
+    yield: yieldDecimal,
+  });
 }
 
 export { decimalToPercent };

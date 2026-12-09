@@ -2,22 +2,16 @@
 
 import { useEffect, useState } from "react";
 
-type Theme = "light" | "dark";
+type Theme = "dark" | "light";
 
-/** Follow the system theme until the reader picks one, then remember the choice. */
+/** Dark by default; the toggle remembers an explicit light choice. */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme | null>(null);
+  const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
     const stored = window.localStorage.getItem("par-theme");
-    const initial: Theme =
-      stored === "light" || stored === "dark"
-        ? stored
-        : window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light";
-    setTheme(initial);
     if (stored === "light" || stored === "dark") {
+      setTheme(stored);
       document.documentElement.dataset.theme = stored;
     }
   }, []);
@@ -32,7 +26,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="quiet-button"
+      className="nav-button"
       onClick={toggle}
       aria-label="Toggle colour theme"
     >

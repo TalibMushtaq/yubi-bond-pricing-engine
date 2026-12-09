@@ -11,6 +11,21 @@ export const errorDetailSchema = z.object({
 
 export const engineErrorSchema = z.object({ error: errorDetailSchema });
 
+export const bondWireSchema = z.object({
+  bond_id: z.string(),
+  face: decimalText,
+  coupon_rate: decimalText,
+  frequency: z.number().int(),
+  issue_date: z.string(),
+  maturity_date: z.string(),
+  day_count: z.string(),
+  coupon_bdc: z.string(),
+  maturity_bdc: z.string(),
+  first_coupon_date: z.string().nullable().optional(),
+  end_of_month: z.boolean(),
+  redemption: decimalText,
+});
+
 export const priceSchema = z.object({
   bond_id: z.string(),
   settlement: z.string(),
@@ -79,12 +94,35 @@ export const curveSchema = z.object({
   day_count_used: z.string(),
 });
 
+export const batchRowResultSchema = z.object({
+  bond_id: z.string(),
+  settlement: z.string(),
+  coupon_rate: decimalText,
+  maturity_date: z.string(),
+  day_count: z.string(),
+  yield: decimalText,
+  clean_price: decimalText,
+  accrued_interest: decimalText,
+  dirty_price: decimalText,
+  face: decimalText,
+  frequency: z.number().int(),
+  issue_date: z.string(),
+  coupon_bdc: z.string(),
+  maturity_bdc: z.string(),
+  first_coupon_date: z.string().nullable(),
+  end_of_month: z.boolean(),
+  redemption: decimalText,
+  modified_duration: decimalText.nullable(),
+  convexity: decimalText.nullable(),
+  dv01: decimalText.nullable(),
+});
+
 export const batchRowSchema = z
   .object({
     index: z.number().int(),
     bond_id: z.string().nullable(),
     ok: z.boolean(),
-    result: priceSchema.nullable(),
+    result: batchRowResultSchema.nullable(),
     error: errorDetailSchema.nullable(),
   })
   .superRefine((row, context) => {
@@ -104,14 +142,23 @@ export const batchRowSchema = z
     }
   });
 
+export const batchTotalsSchema = z.object({
+  rows: z.number().int(),
+  ok: z.number().int(),
+  errors: z.number().int(),
+  engine_ms: decimalText,
+  min_clean_price: decimalText.nullable(),
+  max_clean_price: decimalText.nullable(),
+  avg_clean_price: decimalText.nullable(),
+  avg_yield: decimalText.nullable(),
+  discount_count: z.number().int(),
+  par_count: z.number().int(),
+  premium_count: z.number().int(),
+});
+
 export const batchSchema = z.object({
   rows: z.array(batchRowSchema),
-  totals: z.object({
-    rows: z.number().int(),
-    ok: z.number().int(),
-    errors: z.number().int(),
-    engine_ms: decimalText,
-  }),
+  totals: batchTotalsSchema,
 });
 
 export const conventionOptionSchema = z.object({
@@ -141,11 +188,15 @@ export const conventionsSchema = z.object({
   ),
 });
 
+export type BondWire = z.infer<typeof bondWireSchema>;
 export type Price = z.infer<typeof priceSchema>;
 export type YieldResult = z.infer<typeof yieldSchema>;
 export type Risk = z.infer<typeof riskSchema>;
 export type Schedule = z.infer<typeof scheduleSchema>;
 export type Curve = z.infer<typeof curveSchema>;
 export type Batch = z.infer<typeof batchSchema>;
+export type BatchRow = z.infer<typeof batchRowSchema>;
+export type BatchRowResult = z.infer<typeof batchRowResultSchema>;
+export type BatchTotals = z.infer<typeof batchTotalsSchema>;
 export type Conventions = z.infer<typeof conventionsSchema>;
 export type ErrorDetail = z.infer<typeof errorDetailSchema>;

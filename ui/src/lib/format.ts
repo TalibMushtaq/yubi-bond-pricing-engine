@@ -57,3 +57,103 @@ export function formatDisplay(value: string): string {
 export function isDecimalText(value: string): boolean {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim());
 }
+
+const DIGIT_RUN = "0123456789";
+
+function incrementDigits(digits: string): string {
+  const chars = digits.split("");
+  let index = chars.length - 1;
+  while (index >= 0) {
+    if (chars[index] === "9") {
+      chars[index] = "0";
+      index -= 1;
+    } else {
+      chars[index] = DIGIT_RUN[DIGIT_RUN.indexOf(chars[index]) + 1];
+      return chars.join("");
+    }
+  }
+  return `1${chars.join("")}`;
+}
+
+/**
+ * Format a decimal string to a fixed number of places using only string
+ * arithmetic. Rounds half away from zero; never touches `Number`.
+ */
+export function formatFixed(value: string, places: number): string {
+  if (!Number.isInteger(places) || places < 0) {
+    throw new Error("places must be a non-negative integer");
+  }
+  const { sign, int, frac } = splitDecimal(value);
+  const digits = int + frac;
+  const cut = int.length + places;
+  let kept = digits.slice(0, cut).padEnd(cut, "0");
+  if (digits.charAt(cut) >= "5") {
+    kept = incrementDigits(kept);
+  }
+  const shift = kept.length - cut;
+  const intLength = int.length + shift;
+  const intPart = kept.slice(0, intLength).replace(/^0+(?=\d)/, "");
+  const fracPart = kept.slice(intLength);
+  const isZero = /^0*$/.test(intPart) && /^0*$/.test(fracPart);
+  const prefix = isZero ? "" : sign;
+  return places > 0 ? `${prefix}${intPart}.${fracPart}` : `${prefix}${intPart}`;
+}
+
+type Normalized = { negative: boolean; int: string; frac: string };
+
+function normalizeDecimal(value: string): Normalized {
+  const { sign, int, frac } = splitDecimal(value);
+  const intPart = int.replace(/^0+(?=\d)/, "");
+  const fracPart = frac.replace(/0+$/, "");
+  const negative = sign === "-" && !(intPart === "0" && fracPart === "");
+  return { negative, int: intPart, frac: fracPart };
+}
+
+function compareMagnitude(left: Normalized, right: Normalized): number {
+  if (left.int.length !== right.int.length) {
+    return left.int.length < right.int.length ? -1 : 1;
+  }
+  if (left.int !== right.int) {
+    return left.int < right.int ? -1 : 1;
+  }
+  const width = Math.max(left.frac.length, right.frac.length);
+  const leftFrac = left.frac.padEnd(width, "0");
+  const rightFrac = right.frac.padEnd(width, "0");
+  if (leftFrac === rightFrac) {
+    return 0;
+  }
+  return leftFrac < rightFrac ? -1 : 1;
+}
+
+/** Compare two decimal strings exactly, without converting them to Number. */
+export function compareDecimalText(left: string, right: string): number {
+  const a = normalizeDecimal(left);
+  const b = normalizeDecimal(right);
+  if (a.negative !== b.negative) {
+    return a.negative ? -1 : 1;
+  }
+  const magnitude = compareMagnitude(a, b);
+  return a.negative ? -magnitude : magnitude;
+}
+
+/** Classify a clean price against the bond's own face value. */
+export function priceClass(
+  clean: string,
+  face: string,
+): "discount" | "par" | "premium" {
+  const comparison = compareDecimalText(clean, face);
+  if (comparison < 0) {
+    return "discount";
+  }
+  if (comparison > 0) {
+    return "premium";
+  }
+  return "par";
+}
+
+const RISKY_PREFIX = /^[=+\-@\t\r]/;
+
+/** Prefix spreadsheet-dangerous cells so Excel cannot execute them. */
+export function guardCell(value: string): string {
+  return RISKY_PREFIX.test(value) ? `'${value}` : value;
+}

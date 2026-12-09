@@ -1,13 +1,9 @@
 "use client";
 
+import { guardCell } from "@/lib/format";
 import type { Schedule } from "@/lib/schemas";
 
-const RISKY_PREFIX = /^[=+\-@\t\r]/;
-
-/** Prefix spreadsheet-dangerous cells so Excel cannot execute them. */
-export function guardCell(value: string): string {
-  return RISKY_PREFIX.test(value) ? `'${value}` : value;
-}
+export { guardCell };
 
 /** Build the downloadable CSV, quoting every cell. */
 export function scheduleToCsv(schedule: Schedule): string {

@@ -5,18 +5,19 @@ import { useMemo, useRef, useState } from "react";
 
 import type { Curve as CurveData } from "@/lib/schemas";
 
-const WIDTH = 680;
-const HEIGHT = 280;
-const PAD = { top: 18, right: 22, bottom: 36, left: 64 };
+const WIDTH = 760;
+const HEIGHT = 340;
+const PAD = { top: 24, right: 26, bottom: 42, left: 66 };
 const KEY_STEP = 0.0001;
+const PAR = 100;
+
+type Point = { y: number; p: number };
 
 type Props = {
   curve: CurveData;
   large?: boolean;
   onCommit: (yieldDecimal: string) => void;
 };
-
-type Point = { y: number; p: number };
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
@@ -46,12 +47,13 @@ function interpolate(points: Point[], target: number): number {
  * Hand-drawn SVG price-yield curve.
  *
  * The engine supplies every exact point, the anchor and the tangent. Numbers are
- * converted to floats only here, for pixel projection and drag previews; a
- * committed value always goes back through the API as an exact decimal string.
+ * converted to floats only for pixel projection and drag previews; a committed
+ * value always goes back through the API as an exact decimal string.
  */
 export function Curve({ curve, large = false, onCommit }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [preview, setPreview] = useState<Point | null>(null);
+  const [hover, setHover] = useState<Point | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const points = useMemo(
@@ -61,8 +63,8 @@ export function Curve({ curve, large = false, onCommit }: Props) {
   const minY = points[0].y;
   const maxY = points[points.length - 1].y;
   const prices = points.map((point) => point.p);
-  const minP = Math.min(...prices);
-  const maxP = Math.max(...prices);
+  const minP = Math.min(...prices, PAR);
+  const maxP = Math.max(...prices, PAR);
   const spanP = maxP - minP || 1;
 
   const x = (value: number) =>
@@ -74,13 +76,14 @@ export function Curve({ curve, large = false, onCommit }: Props) {
     y: Number(curve.anchor.yield),
     p: Number(curve.anchor.price),
   };
-  const shown = preview ?? anchor;
+  const handlePoint = preview ?? anchor;
+  const readPoint = preview ?? hover ?? anchor;
   const approximate = preview !== null;
 
-  function setFromClientX(clientX: number) {
+  function pointFromClientX(clientX: number): Point | null {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) {
-      return;
+      return null;
     }
     const localX = ((clientX - rect.left) / rect.width) * WIDTH;
     const ratio = clamp(
@@ -89,7 +92,7 @@ export function Curve({ curve, large = false, onCommit }: Props) {
       1,
     );
     const target = minY + ratio * (maxY - minY);
-    setPreview({ y: target, p: interpolate(points, target) });
+    return { y: target, p: interpolate(points, target) };
   }
 
   function commit() {
@@ -103,12 +106,27 @@ export function Curve({ curve, large = false, onCommit }: Props) {
   function onPointerDown(event: PointerEvent<SVGElement>) {
     event.currentTarget.setPointerCapture?.(event.pointerId);
     setDragging(true);
-    setFromClientX(event.clientX);
+    const point = pointFromClientX(event.clientX);
+    if (point !== null) {
+      setPreview(point);
+    }
   }
 
   function onPointerMove(event: PointerEvent<SVGElement>) {
+    const point = pointFromClientX(event.clientX);
+    if (point === null) {
+      return;
+    }
     if (dragging) {
-      setFromClientX(event.clientX);
+      setPreview(point);
+    } else {
+      setHover(point);
+    }
+  }
+
+  function onPointerLeave() {
+    if (!dragging) {
+      setHover(null);
     }
   }
 
@@ -154,6 +172,7 @@ export function Curve({ curve, large = false, onCommit }: Props) {
         className="curve-svg"
         role="img"
         aria-label="Price-yield curve"
+        onPointerLeave={onPointerLeave}
       >
         {yTicks.map((tick) => (
           <g key={`y-${tick}`}>
@@ -164,7 +183,7 @@ export function Curve({ curve, large = false, onCommit }: Props) {
               y2={y(tick)}
               className="curve-grid"
             />
-            <text x={PAD.left - 8} y={y(tick) + 4} className="curve-tick" textAnchor="end">
+            <text x={PAD.left - 10} y={y(tick) + 4} className="curve-tick" textAnchor="end">
               {tick.toFixed(2)}
             </text>
           </g>
@@ -180,7 +199,7 @@ export function Curve({ curve, large = false, onCommit }: Props) {
             />
             <text
               x={x(tick)}
-              y={HEIGHT - PAD.bottom + 18}
+              y={HEIGHT - PAD.bottom + 20}
               className="curve-tick"
               textAnchor="middle"
             >
@@ -188,6 +207,22 @@ export function Curve({ curve, large = false, onCommit }: Props) {
             </text>
           </g>
         ))}
+
+        <line
+          x1={PAD.left}
+          x2={WIDTH - PAD.right}
+          y1={y(PAR)}
+          y2={y(PAR)}
+          className="curve-par-line"
+        />
+        <text
+          x={WIDTH - PAD.right}
+          y={y(PAR) - 6}
+          className="curve-par-label"
+          textAnchor="end"
+        >
+          Par 100
+        </text>
 
         <line
           x1={x(Number(tangent.yield_start))}
@@ -217,40 +252,43 @@ export function Curve({ curve, large = false, onCommit }: Props) {
         />
 
         <line
-          x1={x(shown.y)}
-          x2={x(shown.y)}
+          x1={x(readPoint.y)}
+          x2={x(readPoint.y)}
           y1={PAD.top}
           y2={HEIGHT - PAD.bottom}
-          className="curve-guide"
+          className="curve-crosshair"
         />
-        <circle cx={x(shown.y)} cy={y(shown.p)} r={5} className="curve-handle" />
+        <line
+          x1={PAD.left}
+          x2={WIDTH - PAD.right}
+          y1={y(readPoint.p)}
+          y2={y(readPoint.p)}
+          className="curve-crosshair"
+        />
+        <circle cx={x(handlePoint.y)} cy={y(handlePoint.p)} r={5} className="curve-handle" />
 
         <text
           data-testid="curve-readout"
-          x={clamp(x(shown.y) + 10, PAD.left, WIDTH - PAD.right - 150)}
-          y={clamp(y(shown.p) - 12, PAD.top + 12, HEIGHT - PAD.bottom - 8)}
+          x={clamp(x(readPoint.y) + 12, PAD.left, WIDTH - PAD.right - 160)}
+          y={clamp(y(readPoint.p) - 14, PAD.top + 14, HEIGHT - PAD.bottom - 8)}
           className="curve-readout"
         >
           {approximate ? "≈ " : ""}
-          {(shown.y * 100).toFixed(2)}% · {shown.p.toFixed(4)}
+          {(readPoint.y * 100).toFixed(2)}% · {readPoint.p.toFixed(4)}
         </text>
 
         <circle
-          cx={x(shown.y)}
-          cy={y(shown.p)}
+          cx={x(handlePoint.y)}
+          cy={y(handlePoint.p)}
           r={22}
-          className="curve-hit"
+          className="curve-focus"
           role="slider"
           tabIndex={0}
           aria-label="Yield handle"
           aria-valuemin={minY}
           aria-valuemax={maxY}
-          aria-valuenow={Number(shown.y.toFixed(6))}
-          aria-valuetext={`${(shown.y * 100).toFixed(2)} percent yield, price ${shown.p.toFixed(4)}`}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={commit}
-          onPointerCancel={commit}
+          aria-valuenow={Number(handlePoint.y.toFixed(6))}
+          aria-valuetext={`${(handlePoint.y * 100).toFixed(2)} percent yield, price ${handlePoint.p.toFixed(4)}`}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
         />

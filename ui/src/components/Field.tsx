@@ -14,9 +14,10 @@ type FieldProps = {
   hint?: HintKey;
   placeholder?: string;
   inputMode?: "text" | "decimal" | "numeric";
+  disabled?: boolean;
 };
 
-/** One inline, content-sized input with a visually hidden but complete label. */
+/** A labelled, block-level text input. */
 export function Field({
   id,
   label,
@@ -27,31 +28,36 @@ export function Field({
   hint,
   placeholder,
   inputMode,
+  disabled,
 }: FieldProps) {
   return (
-    <span className="field">
-      <label className="sr-only" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        className="field-input"
-        type={type}
-        value={value}
-        placeholder={placeholder}
-        inputMode={inputMode}
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(event) => onChange(event.target.value)}
-        size={Math.max(value.length, 1)}
-      />
-      {suffix ? (
-        <span className="field-suffix" aria-hidden="true">
-          {suffix}
-        </span>
-      ) : null}
-      {hint ? <Hint term={hint} label={label} /> : null}
-    </span>
+    <div className="form-field">
+      <div className="form-label-row">
+        <label className="form-label" htmlFor={id}>
+          {label}
+        </label>
+        {hint ? <Hint term={hint} label={label} /> : null}
+      </div>
+      <div className="input-wrap">
+        <input
+          id={id}
+          className="input"
+          type={type}
+          value={value}
+          placeholder={placeholder}
+          inputMode={inputMode}
+          disabled={disabled}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {suffix ? (
+          <span className="input-suffix" aria-hidden="true">
+            {suffix}
+          </span>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -62,9 +68,10 @@ type SelectFieldProps = {
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
   hint?: HintKey;
+  disabled?: boolean;
 };
 
-/** A native select styled to sit inside the sentence. */
+/** A labelled, block-level native select. */
 export function SelectField({
   id,
   label,
@@ -72,16 +79,21 @@ export function SelectField({
   onChange,
   options,
   hint,
+  disabled,
 }: SelectFieldProps) {
   return (
-    <span className="field">
-      <label className="sr-only" htmlFor={id}>
-        {label}
-      </label>
+    <div className="form-field">
+      <div className="form-label-row">
+        <label className="form-label" htmlFor={id}>
+          {label}
+        </label>
+        {hint ? <Hint term={hint} label={label} /> : null}
+      </div>
       <select
         id={id}
-        className="field-select"
+        className="select"
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
@@ -90,7 +102,6 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {hint ? <Hint term={hint} label={label} /> : null}
-    </span>
+    </div>
   );
 }

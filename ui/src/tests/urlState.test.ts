@@ -6,7 +6,7 @@ describe("url state", () => {
   it("round-trips every field losslessly", () => {
     const state = {
       ...defaultForm,
-      mode: "risk" as const,
+      mode: "yield" as const,
       couponPercent: "8.2500",
       yieldPercent: "7.1250",
       endOfMonth: true,
@@ -31,8 +31,8 @@ describe("url state", () => {
   });
 
   it("accepts a leading question mark", () => {
-    const encoded = encodeState({ ...defaultForm, mode: "batch" });
+    const encoded = encodeState({ ...defaultForm, mode: "yield" });
 
-    expect(decodeState(`?${encoded}`).mode).toBe("batch");
+    expect(decodeState(`?${encoded}`).mode).toBe("yield");
   });
 });

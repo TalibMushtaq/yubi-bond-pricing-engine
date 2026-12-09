@@ -85,26 +85,94 @@ describe("curveSchema", () => {
   });
 });
 
+const ROW_RESULT = {
+  bond_id: "X",
+  settlement: "2025-06-16",
+  coupon_rate: "0.08",
+  maturity_date: "2030-01-15",
+  day_count: "ACT_365F",
+  yield: "0.075",
+  clean_price: "100.1",
+  accrued_interest: "2.0",
+  dirty_price: "102.1",
+  face: "100",
+  frequency: 2,
+  issue_date: "2020-01-15",
+  coupon_bdc: "FOLLOWING",
+  maturity_bdc: "PRECEDING",
+  first_coupon_date: null,
+  end_of_month: false,
+  redemption: "100",
+  modified_duration: "3.5",
+  convexity: "14.2",
+  dv01: "0.03",
+};
+
+const TOTALS = {
+  rows: 1,
+  ok: 1,
+  errors: 0,
+  engine_ms: "1.234",
+  min_clean_price: "100.1",
+  max_clean_price: "100.1",
+  avg_clean_price: "100.1",
+  avg_yield: "0.075",
+  discount_count: 0,
+  par_count: 0,
+  premium_count: 1,
+};
+
 describe("batchSchema", () => {
-  it("requires an error object on failed rows", () => {
-    const base = {
+  it("accepts a priced row and the portfolio summary", () => {
+    const parsed = batchSchema.parse({
+      rows: [{ index: 1, bond_id: "X", ok: true, result: ROW_RESULT, error: null }],
+      totals: TOTALS,
+    });
+
+    expect(parsed.rows[0].result?.clean_price).toBe("100.1");
+    expect(parsed.totals.premium_count).toBe(1);
+  });
+
+  it("accepts null risk metrics when risk is not requested", () => {
+    const parsed = batchSchema.parse({
       rows: [
         {
           index: 1,
           bond_id: "X",
-          ok: false,
-          result: null,
-          error: { code: "invalid_term_sheet", message: "Bad.", field: "bond.coupon_rate" },
+          ok: true,
+          result: { ...ROW_RESULT, modified_duration: null, convexity: null, dv01: null },
+          error: null,
         },
       ],
-      totals: { rows: 1, ok: 0, errors: 1, engine_ms: "1.234" },
-    };
+      totals: TOTALS,
+    });
 
-    expect(batchSchema.safeParse(base).success).toBe(true);
+    expect(parsed.rows[0].result?.modified_duration).toBeNull();
+  });
+
+  it("requires an error object on failed rows", () => {
     expect(
       batchSchema.safeParse({
-        ...base,
         rows: [{ index: 1, bond_id: "X", ok: false, result: null, error: null }],
+        totals: TOTALS,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires a result on priced rows", () => {
+    expect(
+      batchSchema.safeParse({
+        rows: [{ index: 1, bond_id: "X", ok: true, result: null, error: null }],
+        totals: TOTALS,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects numeric summary values", () => {
+    expect(
+      batchSchema.safeParse({
+        rows: [],
+        totals: { ...TOTALS, avg_yield: 0.075 },
       }).success,
     ).toBe(false);
   });

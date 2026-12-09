@@ -11,6 +11,7 @@ const ALLOWED = new Set([
   "curve",
   "schedule",
   "batch",
+  "sample-portfolio",
 ]);
 
 type Context = { params: Promise<{ path: string[] }> };

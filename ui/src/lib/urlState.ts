@@ -1,17 +1,11 @@
 /** Form state and its lossless query-string encoding. */
 
-export type Mode = "price" | "yield" | "risk" | "schedule" | "batch";
-
-export const MODES: { value: Mode; label: string }[] = [
-  { value: "price", label: "Price" },
-  { value: "yield", label: "Yield" },
-  { value: "risk", label: "Risk" },
-  { value: "schedule", label: "Schedule" },
-  { value: "batch", label: "Batch" },
-];
+/** The pricer solves either a price from a yield or a yield from a price. */
+export type Mode = "price" | "yield";
 
 export type FormState = {
   mode: Mode;
+  bondId: string;
   face: string;
   couponPercent: string;
   frequency: string;
@@ -31,6 +25,7 @@ export type FormState = {
 
 export const defaultForm: FormState = {
   mode: "price",
+  bondId: "PAR-WORKBENCH",
   face: "100",
   couponPercent: "6.5",
   frequency: "2",
@@ -49,6 +44,7 @@ export const defaultForm: FormState = {
 };
 
 const TEXT_KEYS = [
+  "bondId",
   "face",
   "couponPercent",
   "frequency",
@@ -66,13 +62,7 @@ const TEXT_KEYS = [
 ] as const;
 
 function isMode(value: string | null): value is Mode {
-  return (
-    value === "price" ||
-    value === "yield" ||
-    value === "risk" ||
-    value === "schedule" ||
-    value === "batch"
-  );
+  return value === "price" || value === "yield";
 }
 
 /** Encode the full form, including defaults, so a shared link is exact. */

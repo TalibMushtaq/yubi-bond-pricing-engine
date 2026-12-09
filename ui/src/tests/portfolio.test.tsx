@@ -1,0 +1,175 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { PortfolioTable } from "@/components/PortfolioTable";
+import type { BatchRow, BatchRowResult } from "@/lib/schemas";
+
+function makeResult(overrides: Partial<BatchRowResult> = {}): BatchRowResult {
+  return {
+    bond_id: "BOND",
+    settlement: "2025-06-16",
+    coupon_rate: "0.08",
+    maturity_date: "2030-01-15",
+    day_count: "ACT_365F",
+    yield: "0.075",
+    clean_price: "100.0000",
+    accrued_interest: "2.0000",
+    dirty_price: "102.0000",
+    face: "100",
+    frequency: 2,
+    issue_date: "2020-01-15",
+    coupon_bdc: "FOLLOWING",
+    maturity_bdc: "PRECEDING",
+    first_coupon_date: null,
+    end_of_month: false,
+    redemption: "100",
+    modified_duration: "3.5000",
+    convexity: "14.0000",
+    dv01: "0.0300",
+    ...overrides,
+  };
+}
+
+function makeRow(index: number, overrides: Partial<BatchRowResult> = {}): BatchRow {
+  const bondId = overrides.bond_id ?? `BOND-${String(index).padStart(3, "0")}`;
+  return {
+    index,
+    bond_id: bondId,
+    ok: true,
+    result: makeResult({ bond_id: bondId, ...overrides }),
+    error: null,
+  };
+}
+
+function makeErrorRow(index: number): BatchRow {
+  return {
+    index,
+    bond_id: "BAD-ROW",
+    ok: false,
+    result: null,
+    error: {
+      code: "invalid_term_sheet",
+      message: "coupon_rate must be below 1",
+      field: "bond.coupon_rate",
+    },
+  };
+}
+
+function firstBondId(): string | null {
+  const rows = screen.getAllByRole("row");
+  const cells = rows[1].querySelectorAll("td");
+  return cells[1]?.textContent ?? null;
+}
+
+function renderTable(
+  rows: BatchRow[],
+  selectedKeys: Set<string> = new Set(),
+) {
+  const onToggleSelect = vi.fn();
+  render(
+    <PortfolioTable
+      rows={rows}
+      selectedKeys={selectedKeys}
+      onToggleSelect={onToggleSelect}
+      onOpenInPricer={() => {}}
+    />,
+  );
+  return { onToggleSelect };
+}
+
+describe("PortfolioTable", () => {
+  it("renders error rows with their row number and reason", () => {
+    renderTable([makeRow(1), makeErrorRow(2)]);
+
+    expect(
+      screen.getByText("Row 2: coupon_rate must be below 1"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("BAD-ROW").closest("tr")).toHaveClass("row-error");
+  });
+
+  it("filters to failed rows only", async () => {
+    const user = userEvent.setup();
+    renderTable([makeRow(1), makeErrorRow(2)]);
+
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+
+    expect(screen.queryByText("BOND-001")).not.toBeInTheDocument();
+    expect(screen.getByText("BAD-ROW")).toBeInTheDocument();
+  });
+
+  it("filters discount and premium rows against face", async () => {
+    const user = userEvent.setup();
+    renderTable([
+      makeRow(1, { bond_id: "DISC", clean_price: "97.0000" }),
+      makeRow(2, { bond_id: "PAR", clean_price: "100.0000" }),
+      makeRow(3, { bond_id: "PREM", clean_price: "101.0000" }),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Discount" }));
+    expect(screen.getByText("DISC")).toBeInTheDocument();
+    expect(screen.queryByText("PAR")).not.toBeInTheDocument();
+    expect(screen.queryByText("PREM")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Premium" }));
+    expect(screen.getByText("PREM")).toBeInTheDocument();
+    expect(screen.queryByText("DISC")).not.toBeInTheDocument();
+  });
+
+  it("searches bond id and day count", async () => {
+    const user = userEvent.setup();
+    renderTable([
+      makeRow(1, { bond_id: "ALPHA", day_count: "ACT_365F" }),
+      makeRow(2, { bond_id: "BETA", day_count: "THIRTY_E_360" }),
+    ]);
+
+    await user.type(screen.getByLabelText("Search portfolio"), "thirty");
+
+    expect(screen.getByText("BETA")).toBeInTheDocument();
+    expect(screen.queryByText("ALPHA")).not.toBeInTheDocument();
+  });
+
+  it("sorts decimals exactly, not lexicographically", async () => {
+    const user = userEvent.setup();
+    renderTable([
+      makeRow(1, { bond_id: "NINETY", clean_price: "99.9000" }),
+      makeRow(2, { bond_id: "HUNDRED", clean_price: "100.1000" }),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /Clean/ }));
+    expect(firstBondId()).toBe("NINETY");
+
+    await user.click(screen.getByRole("button", { name: /Clean/ }));
+    expect(firstBondId()).toBe("HUNDRED");
+  });
+
+  it("paginates large portfolios at 50 rows per page", async () => {
+    const user = userEvent.setup();
+    const rows = Array.from({ length: 120 }, (_, index) => makeRow(index + 1));
+    renderTable(rows);
+
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(51);
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(51);
+  });
+
+  it("selects a priced row for comparison", async () => {
+    const user = userEvent.setup();
+    const rows = [makeRow(1), makeRow(2)];
+    const { onToggleSelect } = renderTable(rows);
+
+    await user.click(screen.getByLabelText("Select BOND-001"));
+
+    expect(onToggleSelect).toHaveBeenCalledWith(rows[0]);
+  });
+
+  it("disables selection on failed rows", () => {
+    renderTable([makeErrorRow(1)]);
+
+    expect(screen.getByLabelText("Select BAD-ROW")).toBeDisabled();
+  });
+});
